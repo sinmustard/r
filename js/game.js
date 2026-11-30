@@ -1257,26 +1257,71 @@ function drawEnemy(e) {
   if (e.hp < e.maxHp && e.type !== "boss") drawHpBar(e.x, e.y - e.r - 9, e.r * 2, e.hp / e.maxHp);
 }
 
-function strokeBeam(b, width, color, alpha) {
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.moveTo(b.sx, b.sy);
-  ctx.lineTo(b.ex, b.ey);
-  ctx.stroke();
-}
-
 function drawBeam(b = game.beam, w = (b && b.w) || CONFIG.sludge.width) {
   if (!b) return;
+  const dx = b.ex - b.sx;
+  const dy = b.ey - b.sy;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return;
+  const t = performance.now() / 1000;
+  const angle = Math.atan2(dy, dx);
+  const segments = 32;
   ctx.save();
-  ctx.lineCap = "round";
-  strokeBeam(b, w + Math.sin(performance.now() / 25) * 4, "#5d6b1f", 0.35);
-  strokeBeam(b, w * 0.6, "#8fa832", 0.85);
-  strokeBeam(b, w * 0.22, "#c9de5c", 1);
+  ctx.translate(b.sx, b.sy);
+  ctx.rotate(angle);
+  ctx.fillStyle = "#586c37";
+  ctx.beginPath();
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    const ripple = Math.sin(u * 35 - t * 23) * 0.10 + Math.sin(u * 71 - t * 31) * 0.06;
+    const half = w * (0.19 + u * 0.29 + ripple);
+    const y = Math.sin(u * 24 - t * 16) * w * 0.06;
+    ctx.lineTo(u * length, y - half);
+  }
+  for (let i = segments; i >= 0; i--) {
+    const u = i / segments;
+    const ripple = Math.sin(u * 39 - t * 25 + 2) * 0.10;
+    const half = w * (0.19 + u * 0.29 + ripple);
+    const y = Math.sin(u * 24 - t * 16) * w * 0.06;
+    ctx.lineTo(u * length, y + half);
+  }
+  ctx.closePath();
+  ctx.fill();
+  for (let i = 0; i < 40; i++) {
+    const u = (i / 40 + t * 1.6) % 1;
+    const lane = Math.sin(i * 12.4);
+    const x = u * length;
+    const y = lane * w * (0.10 + u * 0.24) + Math.sin(u * 22 - t * 18) * w * 0.06;
+    ctx.fillStyle = i % 3 === 0 ? "#bdc99a" : "#809856";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + u * 7, 1.5 + u * 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 22; i++) {
+    const age = (t * 2.5 + i * 0.173) % 1;
+    const side = i % 2 === 0 ? 1 : -1;
+    const x = length * (0.2 + (i % 7) / 10) + age * 26;
+    const y = side * w * (0.3 + age * 0.8);
+    ctx.globalAlpha = 1 - age;
+    ctx.fillStyle = "#94a975";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2 + age * 2, 2, side * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 20; i++) {
+    const age = (t * 2 + i * 0.139) % 1;
+    const spread = (i / 19 - 0.5) * Math.PI;
+    const distance = age * w * 1.1;
+    const x = length + Math.cos(spread) * distance;
+    const y = Math.sin(spread) * distance;
+    ctx.globalAlpha = 1 - age;
+    ctx.fillStyle = i % 2 ? "#b6c69a" : "#71894d";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2 + (1 - age) * 4, 2 + (1 - age) * 2, spread, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
-
 function drawPipeArm(flash) {
   const fill = flash ? "#ffffff" : "#9a8f9e";
   const light = flash ? "#ffffff" : "#b4aab8";
