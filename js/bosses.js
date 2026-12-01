@@ -505,8 +505,45 @@ function chemBlast(x, y, r, damage) {
   game.shake = Math.min(10, game.shake + 5);
 }
 
+function floodPadOk(b, s, pads, gap) {
+  if (s.x < 100 || s.x > W - 100 || s.y < 120 || s.y > H - 120) return false;
+  if (dist(s, b) < b.r + s.r + 10) return false;
+  if (pads.some(o => dist(o, s) < gap)) return false;
+  if (game.hazards.some(h => !h.dead && h.shape === "circle" && (h.react || h.barrelMark) && dist(h, s) < h.r + s.r)) return false;
+  return !game.bossShots.some(t => t.kind === "barrel" && Math.hypot(t.tx - s.x, t.ty - s.y) < 70 + s.r);
+}
+
+function floodPads(b) {
+  const p = game.player;
+  const r = 80;
+  const warn = 3;
+  const reach = s => dist(p, s) - s.r + p.r * 0.5 <= CONFIG.player.speed * warn * 0.8;
+  const cells = [];
+  for (let x = 140; x <= W - 140; x += 100) for (let y = 160; y <= H - 160; y += 100) cells.push({ x, y, r });
+  cells.sort(() => Math.random() - 0.5);
+  const puddleFree = s => !game.hazards.some(h => !h.dead && h.chem && h.shape === "circle" && dist(h, s) < h.r + s.r);
+  const build = (gap, clean) => {
+    const pads = [];
+    const near = cells.filter(s => reach(s) && floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s)));
+    if (!near.length) return null;
+    pads.push(near[0]);
+    for (const s of cells) {
+      if (pads.length >= 3) break;
+      if (floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s))) pads.push(s);
+    }
+    return pads.length >= 3 ? pads : null;
+  };
+  const safe = build(230, true) || build(180, true) || build(230, false) || build(180, false) || build(120, false);
+  const pads = safe || [{ x: clamp(p.x, 140, W - 140), y: clamp(p.y, 160, H - 160), r }, { x: 140, y: 160, r }, { x: W - 140, y: H - 160, r }];
+  for (const h of game.hazards) {
+    if (h.dead || h.shape !== "circle" || !(h.chem || h.react)) continue;
+    if (pads.some(s => dist(h, s) < h.r + s.r)) h.dead = true;
+  }
+  return pads.map(s => ({ x: s.x, y: s.y, r: s.r }));
+}
+
 function throwBarrel(b, to, explodeAlways) {
-  addHazard({ shape: "circle", x: to.x, y: to.y, r: 70, warn: 0.9, active: 0, color: "#7ad13a" });
+  addHazard({ shape: "circle", x: to.x, y: to.y, r: 70, warn: 0.9, active: 0, color: "#7ad13a", barrelMark: true });
   lobShot(b, to, 0.9, "barrel", s => {
     if (explodeAlways || inChem(s.x, s.y)) chemBlast(s.x, s.y, 70, 40);
     else dropBossObject(s.x, s.y, "barrel", 0);
@@ -570,23 +607,18 @@ BOSS_DEFS["chemical-factory"] = {
       return makeAct(2.4, ev);
     },
     flood: b => {
-      const safe = [];
-      const p = game.player;
-      const puddles = game.hazards.filter(h => h.chem && h.shape === "circle");
-      const clear = s => puddles.every(h => dist(h, s) > h.r + s.r) && safe.every(o => dist(o, s) > 230);
-      let tries = 0;
-      while (safe.length < 3 && tries++ < 400) {
-        const s = { x: rand(130, W - 130), y: rand(150, H - 160), r: 80 };
-        if (safe.length === 0 && dist(s, p) > CONFIG.bossGimmick.floodReach) continue;
-        if (clear(s)) safe.push(s);
-      }
-      if (!safe.some(s => dist(s, p) <= CONFIG.bossGimmick.floodReach)) safe[0] = { x: clamp(p.x, 130, W - 130), y: clamp(p.y, 150, H - 160), r: 80 };
-      for (const h of puddles) if (safe.some(s => dist(h, s) < h.r + s.r)) h.dead = true;
+      const safe = floodPads(b);
       const ev = [[0, () => {
         addHazard({ shape: "flood", safe, warn: 3, active: 5, dps: 30, color: "#7ad13a" });
         showBanner("긴급 배출 · 발판으로 피하세요");
       }]];
-      if (b.floods > 0) ev.push([1.6, bb => throwBarrel(bb, safe[Math.floor(Math.random() * safe.length)], true)]);
+      if (b.floods > 0) ev.push([1.6, (bb, pp) => {
+        const left = 3 - 1.6;
+        const reach = s => dist(pp, s) - s.r + pp.r * 0.5 <= CONFIG.player.speed * left;
+        const ok = safe.filter(t => safe.some(o => o !== t && reach(o)));
+        const list = ok.length ? ok : [safe.reduce((a, c) => (dist(c, pp) > dist(a, pp) ? c : a), safe[0])];
+        throwBarrel(bb, list[Math.floor(Math.random() * list.length)], true);
+      }]);
       b.floods = (b.floods || 0) + 1;
       return makeAct(8.2, ev);
     }
@@ -609,7 +641,7 @@ BOSS_DEFS["chemical-factory"] = {
           a.color = c.color = "#ffe27a";
           const x = (a.x + c.x) / 2;
           const y = (a.y + c.y) / 2;
-          addHazard({ shape: "circle", x, y, r: 60, warn: CONFIG.bossGimmick.reactWarn, active: 0.15, damage: 35, color: "#ffe27a", onStart: () => {
+          addHazard({ shape: "circle", x, y, r: 60, warn: CONFIG.bossGimmick.reactWarn, active: 0.15, damage: 35, color: "#ffe27a", react: true, onStart: () => {
             a.dead = true;
             c.dead = true;
             burst(x, y, "#ffe27a", 22, 260);
@@ -622,6 +654,46 @@ BOSS_DEFS["chemical-factory"] = {
     }
   }
 };
+
+function barrierGap(p) {
+  const k = CONFIG.player.speed * 0.8;
+  const edge = Math.min(p.x, W - p.x) - 26 - p.r * 0.6;
+  const time = 0.6 + Math.max(0, edge) / ((W / 2 - 13) / 3);
+  const reach = Math.max(0, k * time + 65 - p.r * 0.6);
+  for (let i = 0; i < 20; i++) {
+    const y = rand(130, H - 130);
+    if (Math.abs(y - p.y) <= reach) return y;
+  }
+  return clamp(p.y, 130, H - 130);
+}
+
+function crushBlocks(b, p, y) {
+  if (!b.combo || !b.combo.includes("crush") || b.crushA === undefined) return false;
+  const w = b.r + 5 + p.r;
+  const reach = CONFIG.player.speed * 0.85;
+  for (let x = 60; x <= W - 60; x += 20) {
+    if (Math.hypot(x - p.x, y - p.y) > reach) continue;
+    const d = Math.abs(-(x - b.x) * Math.sin(b.crushA) + (y - b.y) * Math.cos(b.crushA));
+    const along = (x - b.x) * Math.cos(b.crushA) + (y - b.y) * Math.sin(b.crushA);
+    if (d > w || along < -b.r) return false;
+  }
+  return true;
+}
+
+function burnPlan(b, p, rows) {
+  const rh = H / rows;
+  const pr = clamp(Math.floor(p.y / rh), 0, rows - 1);
+  let list = [];
+  for (let r = 0; r < rows; r++) if (Math.abs(r - pr) <= 3 && !crushBlocks(b, p, (r + 0.5) * rh)) list.push(r);
+  if (!list.length) for (let r = 0; r < rows; r++) if (Math.abs(r - pr) <= 3) list.push(r);
+  const safe = list[Math.floor(Math.random() * list.length)];
+  const path = [];
+  for (let r = pr; r !== safe; r += Math.sign(safe - pr)) path.push(r);
+  const rest = [];
+  for (let r = 0; r < rows; r++) if (r !== safe && !path.includes(r)) rest.push(r);
+  rest.sort(() => Math.random() - 0.5);
+  return { safe, order: rest.concat(path) };
+}
 
 function safeSpot(b, pick) {
   const zones = b.safeZones || [];
@@ -649,8 +721,8 @@ BOSS_DEFS.executioner = {
       }
       return makeAct(n * 0.18 + 1.1, ev);
     },
-    barrier: () => makeAct(3.8, [[0, b => {
-      const gapY = rand(130, H - 130);
+    barrier: () => makeAct(3.8, [[0, (b, p) => {
+      const gapY = barrierGap(p);
       b.safeZones = (b.safeZones || []).concat([{ y: gapY, h: 130 }]);
       for (const side of [-1, 1]) {
         addHazard({
@@ -661,11 +733,14 @@ BOSS_DEFS.executioner = {
     }]]),
     burn: () => {
       const rows = 6;
-      const all = Array.from({ length: rows }, (_, i) => i).sort(() => Math.random() - 0.5);
-      const order = all.slice(0, rows - 1);
-      const safeRow = all[rows - 1];
-      const ev = [[0, b => { b.safeZones = (b.safeZones || []).concat([{ y: (safeRow + 0.5) * H / rows, h: H / rows }]); }]].concat(order.map((row, i) => [i * 0.45, () => addHazard({ shape: "rect", x: W / 2, y: (row + 0.5) * H / rows, angle: 0, len: W, width: H / rows - 4, warn: 0.8, active: 1.0, dps: 45, color: "#ff7a1a", molten: true })]));
-      return makeAct(order.length * 0.45 + 1.9, ev);
+      const rh = H / rows;
+      const act = makeAct((rows - 1) * 0.45 + 1.9, []);
+      act.events.push({ at: 0, done: false, fn: (b, p) => {
+        const plan = burnPlan(b, p, rows);
+        b.safeZones = (b.safeZones || []).concat([{ y: (plan.safe + 0.5) * rh, h: rh }]);
+        plan.order.forEach((row, i) => act.events.push({ at: i * 0.45, done: false, fn: () => addHazard({ shape: "rect", x: W / 2, y: (row + 0.5) * rh, angle: 0, len: W, width: rh - 4, warn: 0.8, active: 1.0, dps: 45, color: "#ff7a1a", molten: true, burnRow: row }) }));
+      } });
+      return act;
     },
     crush: () => makeAct(3.4, [[0, (b, p) => {
       b.crushA = aim(b, p);
