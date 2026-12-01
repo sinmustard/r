@@ -1176,18 +1176,18 @@ canvas:focus {
 }
 
 .graph-panel{width:min(1240px,96vw)}
-.map-legend{color:#c4ccbc;margin:12px 0;font-size:14px}
-.map-scroll{overflow:auto;padding:16px 0;max-height:65vh}
-.route-map{position:relative;height:500px}
+.map-legend{color:#c4ccbc;margin:12px 0;padding:0 22px;font-size:14px}
+.map-scroll{overflow:auto;padding:8px 0;max-height:62vh}
+.route-map{position:relative;height:400px;margin:0 auto}
 .route-map svg{position:absolute;inset:0;overflow:visible;pointer-events:none}
 .route-map svg>path{fill:none;stroke:#52604f;stroke-width:2}
 .route-map svg>path.active{stroke:#e8b931;stroke-width:4}
-.map-node{position:absolute;transform:translate(-50%,-50%);width:100px;height:115px;border:2px solid var(--c);border-radius:18px;background:#1d2824;color:#e4e7db;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;opacity:.55;padding:5px}
+.map-node{position:absolute;transform:translate(-50%,-50%);width:92px;height:106px;border:2px solid var(--c);border-radius:18px;background:#1d2824;color:#e4e7db;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;opacity:.55;padding:5px}
 .map-node b{font-size:13px}.map-node small{font-size:11px}
 .route-symbol{font-size:30px;color:var(--c)}
 .map-node.available{opacity:1;box-shadow:0 0 0 4px #e8b93133;cursor:pointer}
 .map-node.available:hover,.map-node.available:focus-visible{outline:3px solid #f4db77;background:#354037}
 .map-node.visited{opacity:.8;border-color:#82bb8c}
-.map-node.boss{width:130px;height:150px}
+.map-node.boss{width:120px;height:140px}
 .map-node.boss img{width:100px;height:100px;object-fit:contain;image-rendering:pixelated}
 .map-node img{width:48px;height:48px;object-fit:contain;image-rendering:pixelated}
