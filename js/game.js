@@ -928,6 +928,11 @@ function updateEnemies(dt) {
     if (e.slowT > 0) e.slowT -= dt;
     if (e.kind) trackBossMove(e, dt);
     if (e.held || e.thrown) continue;
+    if (e.pressMini) {
+      e.stun = 0;
+      updatePressMini(e, dt);
+      continue;
+    }
     if (e.type === "boss" || e.type === "clone") {
       e.stun = 0;
       continue;
@@ -963,7 +968,7 @@ function updateEnemies(dt) {
       hitTarget(target, e.damage);
     }
   }
-  const free = g.enemies.filter(e => !e.held && !e.thrown);
+  const free = g.enemies.filter(e => !e.held && !e.thrown && !e.pressMini);
   separate(free, 0.5);
   for (const e of free) {
     pushOut(e, p);
@@ -1213,6 +1218,10 @@ function drawBossSprite(e) {
 }
 
 function drawEnemy(e) {
+  if (e.pressMini) {
+    drawPressMini(e);
+    return;
+  }
   if ((e.type === "boss" || e.type === "clone") && e.sprite && (SPRITES[e.sprite] || bossFrame(e))) {
     drawBossSprite(e);
     return;
@@ -1925,6 +1934,8 @@ function frame(now) {
 Promise.all([
   loadSprite("body", "assets/mech-body.png"),
   loadSprite("crane", "assets/mech-crane-sheet.png"),
+  loadSprite("mini-press-0", "assets/enemies/game/mini-press-jump-phase1.png"),
+  loadSprite("mini-press-1", "assets/enemies/game/mini-press-jump-phase2.png"),
   loadSprite("legLeft", "assets/mech-leg-left.png"),
   loadSprite("legRight", "assets/mech-leg-right.png"),
   ...CONFIG.bosses.map(b => loadSprite("boss-" + b.sprite, "assets/bosses/game/" + b.sprite + ".png"))

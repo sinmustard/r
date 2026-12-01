@@ -812,3 +812,89 @@ function drawRobotEnemy(e) {
   if (e.hp < e.maxHp) drawHpBar(e.x, e.y + e.r + 6, e.r * 2, e.hp / e.maxHp);
   return true;
 }
+
+const MINI_PRESS_FRAMES = [[{"source":[0,0,443,443],"anchor":[221.5,365],"bounds":[39,86,404,365]},{"source":[443,0,444,443],"anchor":[223,365],"bounds":[68,109,378,365]},{"source":[887,0,443,443],"anchor":[223.5,365],"bounds":[62,131,385,365]},{"source":[1330,0,444,443],"anchor":[223,365],"bounds":[43,86,403,365]},{"source":[0,443,443,444],"anchor":[221.5,322],"bounds":[71,71,372,322]},{"source":[443,443,444,444],"anchor":[223.5,364],"bounds":[63,76,384,364]},{"source":[887,443,443,444],"anchor":[222,374],"bounds":[42,152,402,374]},{"source":[1330,443,444,444],"anchor":[224,366],"bounds":[41,85,407,366]}],[{"source":[0,0,443,443],"anchor":[221.5,367],"bounds":[38,85,405,367]},{"source":[443,0,444,443],"anchor":[223.5,367],"bounds":[67,108,380,367]},{"source":[887,0,443,443],"anchor":[222.5,367],"bounds":[59,131,386,367]},{"source":[1330,0,444,443],"anchor":[224,367],"bounds":[42,85,406,367]},{"source":[0,443,443,444],"anchor":[221,323],"bounds":[69,71,373,323]},{"source":[443,443,444,444],"anchor":[223.5,368],"bounds":[61,76,386,368]},{"source":[887,443,443,444],"anchor":[221.5,378],"bounds":[40,152,403,378]},{"source":[1330,443,444,444],"anchor":[224,368],"bounds":[39,85,409,368]}]];
+function pressFrame(e) {
+  let end = 0;
+  for (let i = 0; i < CONFIG.miniPress.frameTimes.length; i++) {
+    end += CONFIG.miniPress.frameTimes[i];
+    if (e.pressTime < end) return i;
+  }
+  return 7;
+}
+
+function updatePressMini(e, dt) {
+  const k = CONFIG.miniPress;
+  if (e.dead || e.hp <= 0) return;
+  if (!e.phase && e.hp <= e.maxHp * 0.5) {
+    e.phase = 1;
+    showBanner("프레스 과열");
+    burst(e.x, e.y, "#ff9b36", 15, 150);
+  }
+  if (!e.pressTarget) {
+    const p = game.player;
+    const d = dist(e, p);
+    const reach = Math.min(d, k.jumpRange);
+    const a = Math.atan2(p.y - e.y, p.x - e.x);
+    e.pressFrom = { x: e.x, y: e.y };
+    e.pressTarget = { x: clamp(e.x + Math.cos(a) * reach, 80, W - 80), y: clamp(e.y + Math.sin(a) * reach, 150, H - 100) };
+    e.pressTime = 0;
+    e.pressLanded = false;
+  }
+  e.pressTime += dt;
+  const jumpStart = k.frameTimes.slice(0, 3).reduce((a, b) => a + b, 0);
+  const impact = k.frameTimes.slice(0, 6).reduce((a, b) => a + b, 0);
+  const u = clamp((e.pressTime - jumpStart) / (impact - jumpStart), 0, 1);
+  e.x = e.pressFrom.x + (e.pressTarget.x - e.pressFrom.x) * u;
+  e.y = e.pressFrom.y + (e.pressTarget.y - e.pressFrom.y) * u;
+  e.pressHeight = Math.sin(u * Math.PI) * k.jumpHeight;
+  if (e.pressTime >= impact && !e.pressLanded) {
+    e.pressLanded = true;
+    e.pressHeight = 0;
+    addHazard({ shape: "circle", x: e.x, y: e.y, r: k.landingRadius, active: 0.12, damage: k.landingDamage, color: "#e7b254" });
+    game.shake = Math.min(8, game.shake + 4);
+    burst(e.x, e.y, "#a6a49b", 12, 160);
+    if (e.phase > 0) {
+      addHazard({ shape: "ring", x: e.x, y: e.y, radius: 18, thick: 14, gap: 0, gapWidth: 0, warn: 0.12, active: k.waveLife, damage: k.waveDamage, color: "#ffb347", move: (h, d) => { if (h.t >= h.warn) h.radius += k.waveSpeed * d; } });
+      dropBossObject(e.x, e.y, "block", k.ingotHotTime);
+    }
+  }
+  if (e.pressTime >= k.frameTimes.reduce((a, b) => a + b, 0)) e.pressTarget = null;
+}
+
+function drawPressMini(e) {
+  const phase = e.phase > 0 ? 1 : 0;
+  const img = SPRITES["mini-press-" + phase];
+  if (!img) return;
+  const k = CONFIG.miniPress;
+  if (e.pressTarget && !e.pressLanded) {
+    ctx.save();
+    ctx.strokeStyle = "#f4be42";
+    ctx.fillStyle = "rgba(244,190,66,0.12)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(e.pressTarget.x, e.pressTarget.y, k.landingRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.beginPath();
+  ctx.ellipse(e.x, e.y, 58 - e.pressHeight * 0.15, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.imageSmoothingEnabled = false;
+  if (e.flash > 0) ctx.filter = "brightness(2)";
+  const f = MINI_PRESS_FRAMES[phase][pressFrame(e)];
+  const scale = k.size / (img.naturalWidth / 4);
+  ctx.drawImage(img, ...f.source, e.x - f.anchor[0] * scale, e.y - e.pressHeight - f.anchor[1] * scale, f.source[2] * scale, f.source[3] * scale);
+  ctx.restore();
+  drawHpBar(e.x, e.y - e.pressHeight - 145, 130, e.hp / e.maxHp);
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.font = "bold 14px " + FONT;
+  ctx.fillStyle = e.phase > 0 ? "#ffb347" : "#e5e9ed";
+  ctx.fillText(e.phase > 0 ? "대형 프레스봇 · 프레스 과열" : "대형 프레스봇", e.x, e.y - e.pressHeight - 155);
+  ctx.restore();
+}

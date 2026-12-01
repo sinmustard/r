@@ -214,8 +214,16 @@ function startBattle(t) {
     enemy.maxHp = enemy.hp;
     enemy.r *= 1.5;
     enemy.damage *= 1.3;
+    if (g.zone === 1) {
+      enemy.pressMini = true;
+      enemy.phase = 0;
+      enemy.pressTime = 0;
+      enemy.pressHeight = 0;
+      enemy.x = W * 0.7;
+      enemy.y = H * 0.45;
+    }
     g.minibossReward = 12;
-    showBanner("미니보스 · " + CONFIG.enemies[enemy.type].name);
+    showBanner("미니보스 · " + (enemy.pressMini ? "대형 프레스봇" : CONFIG.enemies[enemy.type].name));
   } else {
     g.toSpawn = bc.baseCount + g.level * bc.countPerLevel;
     g.spawnTimer = 1;

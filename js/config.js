@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.20.17";
+const VERSION = "0.20.18";
 
 const CONFIG = {
   width: 1280,
@@ -79,6 +79,7 @@ const CONFIG = {
     { name: "집행자", sprite: "executioner", radius: 50 },
     { name: "중앙 AI", sprite: "central-ai", radius: 44, phase3: true }
   ],
+  miniPress: { size: 190, jumpHeight: 95, jumpRange: 250, landingRadius: 62, landingDamage: 30, waveDamage: 20, waveSpeed: 170, waveLife: 1.3, ingotHotTime: 3, frameTimes: [0.08, 0.1, 0.1, 0.08, 0.16, 0.1, 0.08, 0.92] },
   bossDrawScale: 3.3,
   bossAnim: { step: 0.18, minSpeed: 15, moveTime: 0.6, frameTime: 0.15, holdTime: 0.3, zoom: 1.35 },
   boss: { hpPerZone: 0.5, contactDamage: 30, vulnerableMul: 1.5, enterY: 150, objectLife: 20 },
