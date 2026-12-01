@@ -18,8 +18,8 @@ const MECH = {
   pipeLength: 48,
   chimney: [31, -20],
   shutter: [0, 27],
-  claw: [-60, 28],
-  clawShoulder: [-43, 4]
+  claw: [-59.85, 27.34],
+  clawShoulder: [-50.35, 6.46]
 };
 
 const SPRITES = {};
@@ -1380,7 +1380,17 @@ function drawPlayer(p = game.player, scale = 1) {
     ctx.drawImage(img, (leg[0] - MECH.anchor[0]) * MECH.scale, (leg[1] - MECH.anchor[1]) * MECH.scale + dy, img.width * k, img.height * k);
   }
   const b = SPRITES.body;
+  ctx.save();
+  if (p === game.player && game.held) {
+    const bx = (MECH.body[0] - MECH.anchor[0]) * MECH.scale;
+    const by = (MECH.body[1] - MECH.anchor[1]) * MECH.scale + bob;
+    ctx.beginPath();
+    ctx.rect(bx, by, b.width * k, b.height * k);
+    ctx.rect(bx, by + 82 * k, 51 * k, (b.height - 82) * k);
+    ctx.clip("evenodd");
+  }
   ctx.drawImage(b, (MECH.body[0] - MECH.anchor[0]) * MECH.scale, (MECH.body[1] - MECH.anchor[1]) * MECH.scale + bob, b.width * k, b.height * k);
+  ctx.restore();
   ctx.filter = "none";
   ctx.shadowBlur = 0;
   ctx.translate(MECH.shoulder[0], MECH.shoulder[1] + bob);
@@ -1430,41 +1440,23 @@ function drawClaw() {
     const dx = tip.x - sh.x;
     const dy = tip.y - sh.y;
     const distance = Math.hypot(dx, dy);
-    const bend = Math.max(10, 35 - distance * 0.1);
-    const elbow = { x: (sh.x + tip.x) / 2 - Math.sin(p.aim) * bend, y: (sh.y + tip.y) / 2 + Math.cos(p.aim) * bend };
+    const angle = Math.atan2(dy, dx);
+    const k = MECH.scale / MECH.spriteScale;
     ctx.save();
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(sh.x, sh.y);
-    ctx.lineTo(elbow.x, elbow.y);
-    ctx.lineTo(tip.x, tip.y);
-    ctx.strokeStyle = "#24282c";
-    ctx.lineWidth = 12;
-    ctx.stroke();
-    ctx.strokeStyle = "#c79935";
-    ctx.lineWidth = 7;
-    ctx.stroke();
-    ctx.fillStyle = "#707b83";
-    for (const joint of [sh, elbow]) {
-      ctx.beginPath();
-      ctx.arc(joint.x, joint.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(sh.x, sh.y);
+    ctx.rotate(angle);
+    ctx.scale(Math.max(0.1, distance - 8 * k) / Math.hypot(20, 36), k);
+    ctx.rotate(-Math.atan2(36, -20));
+    ctx.drawImage(SPRITES.body, 13, 83, 38, 70, 13 - 42, 83 - 114, 38, 70);
+    ctx.restore();
     drawHeld(e);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
     ctx.translate(tip.x, tip.y);
-    ctx.rotate(Math.atan2(dy, dx));
-    const radius = e.r + 5;
-    const opening = extending ? 0.9 : 0.25;
-    ctx.strokeStyle = "#edc556";
-    ctx.lineWidth = 5;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(-radius, side * 4);
-      ctx.lineTo(-radius * 0.25, side * radius);
-      ctx.lineTo(radius * 0.6, side * radius * opening);
-      ctx.stroke();
-    }
+    ctx.rotate(angle - Math.PI / 2);
+    ctx.scale(k, k);
+    ctx.drawImage(SPRITES.body, 0, 144, 42, 32, -17, -20, 42, 32);
     ctx.restore();
   }
   if (state === "play" && !e && g.clawCooldown <= 0) {
