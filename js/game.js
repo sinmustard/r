@@ -1261,32 +1261,43 @@ function drawBeam(b = game.beam, w = (b && b.w) || CONFIG.sludge.width) {
   const length = Math.hypot(b.ex - b.sx, b.ey - b.sy);
   if (length < 1) return;
   const t = performance.now() / 1000;
+  const center = x => Math.sin(x / 23 - t * 18) * w * 0.10 + Math.sin(x / 11 - t * 26) * w * 0.04;
+  const half = x => w * (0.22 + 0.12 * x / length + Math.sin(x / 17 - t * 22) * 0.06);
   ctx.save();
   ctx.translate(b.sx, b.sy);
   ctx.rotate(Math.atan2(b.ey - b.sy, b.ex - b.sx));
   ctx.beginPath();
-  ctx.roundRect(-w / 2, -w / 2, length + w, w, w / 2);
-  ctx.fillStyle = "#586c37";
-  ctx.fill();
-  ctx.clip();
-  for (let lane = -2; lane <= 2; lane++) {
-    ctx.beginPath();
-    for (let i = 0; i <= 40; i++) {
-      const x = i / 40 * (length + w) - w / 2;
-      const y = lane * w * 0.2 + Math.sin(x / 24 - t * 12 + lane) * w * 0.1;
-      ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = lane % 2 ? "#809856" : "#71894d";
-    ctx.lineWidth = w * 0.14;
-    ctx.stroke();
+  for (let i = 0; i <= 80; i++) {
+    const x = i / 80 * length;
+    ctx.lineTo(x, center(x) - half(x));
   }
-  for (let i = 0; i < 60; i++) {
-    const u = (i / 60 + t * 0.9) % 1;
-    const x = u * (length + w) - w / 2;
-    const y = Math.sin(i * 12.4) * w * 0.42 + Math.sin(u * 22 - t * 12) * w * 0.06;
-    ctx.fillStyle = i % 3 === 0 ? "#bdc99a" : "#94a975";
+  for (let i = 80; i >= 0; i--) {
+    const x = i / 80 * length;
+    ctx.lineTo(x, center(x) + half(x));
+  }
+  ctx.closePath();
+  ctx.fillStyle = "rgba(109,137,73,0.78)";
+  ctx.fill();
+  for (let i = 0; i < 90; i++) {
+    const u = (i / 90 + t * 1.25) % 1;
+    const x = u * length;
+    const lane = Math.sin(i * 12.4);
+    const y = center(x) + lane * half(x) * 0.7;
+    const size = 1 + (Math.sin(i * 7.3) + 1) * 0.8;
+    ctx.fillStyle = i % 4 === 0 ? "rgba(205,221,170,0.8)" : "rgba(145,171,103,0.7)";
     ctx.beginPath();
-    ctx.ellipse(x, y, 3 + u * 5, 2 + u * 2, Math.sin(u * 12 - t * 8) * 0.4, 0, Math.PI * 2);
+    ctx.ellipse(x, y, size * (1.5 + u), size, Math.sin(x / 23 - t * 18) * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 30; i++) {
+    const age = (t * 3 + i * 0.137) % 1;
+    const side = Math.sin(i * 9.7);
+    const x = length - w * 1.7 + age * w * 2;
+    const y = center(length) + side * age * w * 0.45;
+    ctx.globalAlpha = 1 - age;
+    ctx.fillStyle = i % 3 ? "#8ca75e" : "#c1d49a";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.5 + (1 - age) * 2, 1 + (1 - age), side * 0.6, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
