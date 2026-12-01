@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.20.13";
+const VERSION = "0.20.14";
 
 const CONFIG = {
   width: 1280,
@@ -7,7 +7,7 @@ const CONFIG = {
   player: { radius: 34, speed: 230, hp: 300, pickupRange: 70 },
   sludge: { tank: 100, drainPerSec: 100 / 3, refillPerSec: 100 / 2.9, refillDelay: 0.6, length: 420, width: 24, dps: 70, push: 60 },
   cleaner: { max: 5, cooldown: 1.2, radius: 11, speed: 210, launchSpeed: 520, launchTime: 0.22, hp: 40, damage: 12, attackInterval: 0.5, attackRange: 8, carryMax: 5, sightRange: 380, grabRange: 110 },
-  claw: { reach: 170, halfAngle: Math.PI / 4, extendTime: 0.18, pullTime: 0.3, cooldown: 0.4, throwSpeed: 720, throwTime: 0.6, impactDamage: 45, impactRadius: 60, selfDamage: 45, stun: 0.6 },
+  claw: { reach: 170, halfAngle: Math.PI / 4, extendTime: 0.24, grabTime: 0.12, pullTime: 0.32, throwAnimTime: 0.32, cooldown: 0.4, throwSpeed: 720, throwTime: 0.6, impactDamage: 45, impactRadius: 60, selfDamage: 45, stun: 0.6 },
   cube: { cost: 5, cooldown: 0.8, max: 4, radius: 18, hp: 150, life: 30, throwDamage: 90, throwRadius: 75 },
   mine: { cost: 4, cooldown: 0.6, max: 3, radius: 12, trigger: 22, blastRadius: 95, damage: 90, armTime: 0.5, detonateHold: 0.4 },
   boost: { cooldown: 15, duration: 5, speedMul: 1.7 },

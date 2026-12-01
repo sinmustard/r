@@ -19,7 +19,8 @@ const MECH = {
   chimney: [31, -20],
   shutter: [0, 27],
   claw: [-59.85, 27.34],
-  clawShoulder: [-50.35, 6.46]
+  clawShoulder: [-50.35, 6.46],
+  craneFrames: [[104,153,104,265],[98,153,98,265],[78,153,185,231],[66,153,240,217],[80,145,240,205],[74,145,249,170],[66,145,248,166],[65,145,257,156],[80,142,177,150],[75,139,216,178],[72,138,210,197],[66,136,169,222],[91,134,109,217],[80,134,217,192],[70,130,238,186],[84,131,85,236]]
 };
 
 const SPRITES = {};
@@ -533,17 +534,11 @@ function useClaw() {
   const p = g.player;
   if (g.held) {
     const e = g.held;
-    if (e.pull > 0) return;
-    const a = Math.hypot(mouse.x - e.x, mouse.y - e.y) > 30 ? Math.atan2(mouse.y - e.y, mouse.x - e.x) : p.aim;
-    e.held = false;
-    e.pull = 0;
-    e.thrown = { vx: Math.cos(a) * k.throwSpeed, vy: Math.sin(a) * k.throwSpeed, t: k.throwTime };
-    g.held = null;
-    g.clawCooldown = k.cooldown * mm("claw", "cooldown");
-    burst(e.x, e.y, "#e8b931", 6, 140);
+    if (e.pull > 0 || g.clawThrow) return;
+    g.clawThrow = { elapsed: 0, target: e, released: false };
     return;
   }
-  if (g.clawCooldown > 0) return;
+  if (g.clawCooldown > 0 || g.clawThrow) return;
   const target = clawTarget();
   g.clawCooldown = k.cooldown * mm("claw", "cooldown");
   if (!target) {
@@ -553,7 +548,7 @@ function useClaw() {
   target.held = true;
   if (target.ai) target.ai = "move";
   target.windup = 0;
-  target.pull = k.extendTime + k.pullTime;
+  target.pull = k.extendTime + k.grabTime + k.pullTime;
   target.craneOrigin = { x: target.x, y: target.y };
   target.stun = 0;
   g.held = target;
@@ -624,14 +619,33 @@ function updateClaw(dt) {
   const g = game;
   const k = CONFIG.claw;
   g.clawCooldown = Math.max(0, g.clawCooldown - dt);
+  if (g.clawThrow) {
+    const action = g.clawThrow;
+    action.elapsed += dt;
+    if (!action.released && action.elapsed >= k.throwAnimTime * 0.5) {
+      const e = action.target;
+      action.released = true;
+      if (g.held === e && !e.dead) {
+        const p = g.player;
+        const a = Math.hypot(mouse.x - e.x, mouse.y - e.y) > 30 ? Math.atan2(mouse.y - e.y, mouse.x - e.x) : p.aim;
+        e.held = false;
+        e.pull = 0;
+        e.thrown = { vx: Math.cos(a) * k.throwSpeed, vy: Math.sin(a) * k.throwSpeed, t: k.throwTime };
+        g.held = null;
+        g.clawCooldown = k.cooldown * mm("claw", "cooldown");
+        burst(e.x, e.y, "#e8b931", 6, 140);
+      }
+    }
+    if (action.elapsed >= k.throwAnimTime) g.clawThrow = null;
+  }
   const e = g.held;
   if (e) {
     const hold = mechPoint(g.player, MECH.claw[0], MECH.claw[1]);
     if (e.pull > 0) {
       e.pull = Math.max(0, e.pull - dt);
-      const elapsed = k.extendTime + k.pullTime - e.pull;
-      if (elapsed >= k.extendTime) {
-        const u = Math.min(1, (elapsed - k.extendTime) / k.pullTime);
+      const elapsed = k.extendTime + k.grabTime + k.pullTime - e.pull;
+      if (elapsed >= k.extendTime + k.grabTime) {
+        const u = Math.min(1, (elapsed - k.extendTime - k.grabTime) / k.pullTime);
         const ease = u * u * (3 - 2 * u);
         e.x = e.craneOrigin.x + (hold.x - e.craneOrigin.x) * ease;
         e.y = e.craneOrigin.y + (hold.y - e.craneOrigin.y) * ease;
@@ -1381,7 +1395,7 @@ function drawPlayer(p = game.player, scale = 1) {
   }
   const b = SPRITES.body;
   ctx.save();
-  if (p === game.player && game.held) {
+  if (p === game.player && state !== "title") {
     const bx = (MECH.body[0] - MECH.anchor[0]) * MECH.scale;
     const by = (MECH.body[1] - MECH.anchor[1]) * MECH.scale + bob;
     ctx.beginPath();
@@ -1428,37 +1442,43 @@ function drawClaw() {
   const g = game;
   for (const t of g.enemies.concat(g.cubes)) if (t.thrown) drawHeld(t);
   const e = g.held;
-  if (e) {
-    const p = g.player;
-    const sh = mechPoint(p, MECH.clawShoulder[0], MECH.clawShoulder[1]);
-    const rest = mechPoint(p, MECH.claw[0], MECH.claw[1]);
-    const elapsed = CONFIG.claw.extendTime + CONFIG.claw.pullTime - e.pull;
-    const extending = e.pull > CONFIG.claw.pullTime;
-    const u = extending ? Math.max(0, Math.min(1, elapsed / CONFIG.claw.extendTime)) : 1;
-    const ease = u * u * (3 - 2 * u);
-    const tip = extending ? { x: rest.x + (e.x - rest.x) * ease, y: rest.y + (e.y - rest.y) * ease } : e;
-    const dx = tip.x - sh.x;
-    const dy = tip.y - sh.y;
-    const distance = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-    const k = MECH.scale / MECH.spriteScale;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(sh.x, sh.y);
-    ctx.rotate(angle);
-    ctx.scale(Math.max(0.1, distance - 8 * k) / Math.hypot(20, 36), k);
-    ctx.rotate(-Math.atan2(36, -20));
-    ctx.drawImage(SPRITES.body, 13, 83, 38, 70, 13 - 42, 83 - 114, 38, 70);
-    ctx.restore();
-    drawHeld(e);
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(tip.x, tip.y);
-    ctx.rotate(angle - Math.PI / 2);
-    ctx.scale(k, k);
-    ctx.drawImage(SPRITES.body, 0, 144, 42, 32, -17, -20, 42, 32);
-    ctx.restore();
+  const p = g.player;
+  const sh = mechPoint(p, MECH.clawShoulder[0], MECH.clawShoulder[1]);
+  const rest = mechPoint(p, MECH.claw[0], MECH.claw[1]);
+  let tip = rest;
+  let frame = 0;
+  if (g.clawThrow) {
+    frame = 12 + Math.min(3, Math.floor(g.clawThrow.elapsed / CONFIG.claw.throwAnimTime * 4));
+  } else if (e) {
+    const k = CONFIG.claw;
+    const elapsed = k.extendTime + k.grabTime + k.pullTime - e.pull;
+    if (elapsed < k.extendTime) {
+      const u = clamp(elapsed / k.extendTime, 0, 1);
+      const ease = u * u * (3 - 2 * u);
+      frame = 2 + Math.min(3, Math.floor(u * 4));
+      tip = { x: rest.x + (e.x - rest.x) * ease, y: rest.y + (e.y - rest.y) * ease };
+    } else if (elapsed < k.extendTime + k.grabTime) {
+      frame = 6 + Math.min(1, Math.floor((elapsed - k.extendTime) / k.grabTime * 2));
+      tip = e;
+    } else {
+      frame = 8 + Math.min(3, Math.floor((elapsed - k.extendTime - k.grabTime) / k.pullTime * 4));
+      tip = e;
+    }
   }
+  if (e) drawHeld(e);
+  const [ax, ay, gx, gy] = MECH.craneFrames[frame];
+  const dx = tip.x - sh.x;
+  const dy = tip.y - sh.y;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(sh.x, sh.y);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.scale(Math.max(1, Math.hypot(dx, dy)) / Math.hypot(gx - ax, gy - ay), 0.18);
+  ctx.rotate(-Math.atan2(gy - ay, gx - ax));
+  const cellWidth = SPRITES.crane.width / 4;
+  const cellHeight = SPRITES.crane.height / 4;
+  ctx.drawImage(SPRITES.crane, frame % 4 * cellWidth, Math.floor(frame / 4) * cellHeight, cellWidth, cellHeight, -ax, -ay, 320, 320);
+  ctx.restore();
   if (state === "play" && !e && g.clawCooldown <= 0) {
     const p = g.player;
     const reach = CONFIG.claw.reach * mm("claw", "range");
@@ -1934,6 +1954,7 @@ function frame(now) {
 
 Promise.all([
   loadSprite("body", "assets/mech-body.png"),
+  loadSprite("crane", "assets/mech-crane-sheet.png"),
   loadSprite("legLeft", "assets/mech-leg-left.png"),
   loadSprite("legRight", "assets/mech-leg-right.png"),
   ...CONFIG.bosses.map(b => loadSprite("boss-" + b.sprite, "assets/bosses/game/" + b.sprite + ".png"))
