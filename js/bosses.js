@@ -83,6 +83,14 @@ function updateHazards(dt) {
         p.y = clamp(p.y + h.push.y * dt, p.r, H - p.r);
       }
     }
+    if (live && h.hitsCleaners && h.damage) {
+      if (!h.cleanerHits) h.cleanerHits = new Set();
+      for (const r of g.cleaners) {
+        if (r.dead || h.cleanerHits.has(r) || !hazardHits(h, r)) continue;
+        h.cleanerHits.add(r);
+        hitTarget(r, h.damage);
+      }
+    }
     if (live && h.push) {
       for (const r of g.cleaners) {
         if (hazardHits(h, r)) {

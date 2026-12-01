@@ -865,6 +865,10 @@ function updateSludge(dt) {
 
 }
 
+function cleanerCanHit(e) {
+  return !e.dead && !(e.pressMini && e.pressHeight > 12);
+}
+
 function updateCleaners(dt) {
   const g = game;
   const c = CONFIG.cleaner;
@@ -913,7 +917,7 @@ function updateCleaners(dt) {
       } else if (enemy) {
         r.angle = Math.atan2(enemy.y - r.y, enemy.x - r.x);
         if (dist(r, enemy) <= enemy.r + r.r + reach) {
-          if (r.attackTimer <= 0) {
+          if (r.attackTimer <= 0 && cleanerCanHit(enemy)) {
             damageEnemy(enemy, damage);
             r.attackTimer = interval;
             r.bump = 0.12;

@@ -855,11 +855,11 @@ function updatePressMini(e, dt) {
   if (e.pressTime >= impact && !e.pressLanded) {
     e.pressLanded = true;
     e.pressHeight = 0;
-    addHazard({ shape: "circle", x: e.x, y: e.y, r: k.landingRadius, active: 0.12, damage: k.landingDamage, color: "#e7b254" });
+    addHazard({ shape: "circle", x: e.x, y: e.y, r: k.landingRadius, active: 0.12, damage: k.landingDamage, hitsCleaners: true, color: "#e7b254" });
     game.shake = Math.min(8, game.shake + 4);
     burst(e.x, e.y, "#a6a49b", 12, 160);
     if (e.phase > 0) {
-      addHazard({ shape: "ring", x: e.x, y: e.y, radius: 18, thick: 14, gap: 0, gapWidth: 0, warn: 0.12, active: k.waveLife, damage: k.waveDamage, color: "#ffb347", move: (h, d) => { if (h.t >= h.warn) h.radius += k.waveSpeed * d; } });
+      addHazard({ shape: "ring", x: e.x, y: e.y, radius: 18, thick: 14, gap: 0, gapWidth: 0, warn: 0.12, active: k.waveLife, damage: k.waveDamage, hitsCleaners: true, color: "#ffb347", move: (h, d) => { if (h.t >= h.warn) h.radius += k.waveSpeed * d; } });
       dropBossObject(e.x, e.y, "block", k.ingotHotTime);
     }
   }
