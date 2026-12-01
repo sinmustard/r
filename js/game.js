@@ -110,10 +110,13 @@ function separate(list, strength) {
       const min = a.r + b.r;
       if (d > 0 && d < min) {
         const push = ((min - d) / 2) * strength;
-        a.x -= (dx / d) * push;
-        a.y -= (dy / d) * push;
-        b.x += (dx / d) * push;
-        b.y += (dy / d) * push;
+        const ha = a.type === "boss";
+        const hb = b.type === "boss";
+        const ka = ha && !hb ? 0 : hb && !ha ? 2 : 1;
+        a.x -= (dx / d) * push * ka;
+        a.y -= (dy / d) * push * ka;
+        b.x += (dx / d) * push * (2 - ka);
+        b.y += (dy / d) * push * (2 - ka);
       }
     }
   }
@@ -128,6 +131,30 @@ function pushOut(o, from) {
     o.x = from.x + (dx / d) * min;
     o.y = from.y + (dy / d) * min;
   }
+}
+
+function shoveAside(o, e) {
+  const vx = e.x - (e.lastX === undefined ? e.x : e.lastX);
+  const vy = e.y - (e.lastY === undefined ? e.y : e.lastY);
+  e.lastX = e.x;
+  e.lastY = e.y;
+  const dx = o.x - e.x;
+  const dy = o.y - e.y;
+  const min = o.r + e.r;
+  if (dx * dx + dy * dy >= min * min) return;
+  const v = Math.hypot(vx, vy);
+  if (v > 2) {
+    const ux = vx / v;
+    const uy = vy / v;
+    const along = dx * ux + dy * uy;
+    const side = -dx * uy + dy * ux;
+    const s = side >= 0 ? 1 : -1;
+    const off = Math.sqrt(Math.max(0, min * min - Math.min(along * along, min * min * 0.5)));
+    o.x = e.x + ux * along - uy * s * off;
+    o.y = e.y + uy * along + ux * s * off;
+  } else pushOut(o, e);
+  o.x = clamp(o.x, o.r, W - o.r);
+  o.y = clamp(o.y, o.r, H - o.r);
 }
 
 function resize() {
@@ -1052,10 +1079,19 @@ function updateEnemies(dt) {
   const free = g.enemies.filter(e => !e.held && !e.thrown && !e.pressMini && !e.anchored);
   separate(free, 0.5);
   for (const e of free) {
-    const heavy = e.stagger > 0;
-    if (heavy) pushOut(p, e);
+    const heavy = e.type === "boss";
+    if (heavy) shoveAside(p, e);
     else pushOut(e, p);
-    for (const c of g.cubes) if (!c.held && !c.thrown && !c.dead) heavy ? pushOut(c, e) : pushOut(e, c);
+    for (const c of g.cubes) {
+      if (c.held || c.thrown || c.dead) continue;
+      if (!heavy) {
+        pushOut(e, c);
+        continue;
+      }
+      pushOut(c, e);
+      c.x = clamp(c.x, c.r, W - c.r);
+      c.y = clamp(c.y, c.r, H - c.r);
+    }
   }
 }
 
