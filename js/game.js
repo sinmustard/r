@@ -1128,11 +1128,32 @@ function updatePlayer(dt) {
   if (keyHeld("right")) dx += 1;
   const len = Math.hypot(dx, dy);
   p.moving = len > 0;
+  const st = c.stomp;
+  const burst = st.period * st.move;
   if (p.moving) {
-    p.x += (dx / len) * c.speed * ocMul() * dt;
-    p.y += (dy / len) * c.speed * ocMul() * dt;
+    let t = p.stepT || 0;
+    let left = dt;
+    let moveDt = 0;
+    while (left > 1e-9) {
+      const seg = Math.min(left, st.period - t);
+      const end = t + seg;
+      moveDt += Math.max(0, Math.min(end, burst) - Math.min(t, burst));
+      if (t < burst && end >= burst) stompLand(p);
+      t = end;
+      left -= seg;
+      if (t >= st.period - 1e-9) {
+        t = 0;
+        p.stompLeg = -(p.stompLeg || 1);
+      }
+    }
+    p.stepT = t;
+    const v = (c.speed * ocMul() / st.move) * moveDt;
+    p.x += (dx / len) * v;
+    p.y += (dy / len) * v;
     p.walk += dt;
-  }
+  } else p.stepT = 0;
+  p.stompLift = p.moving && p.stepT < burst ? Math.sin((p.stepT / burst) * Math.PI) * st.lift : 0;
+  p.squash = Math.max(0, (p.squash || 0) - dt);
   p.x = clamp(p.x, p.r, W - p.r);
   p.y = clamp(p.y, p.r, H - p.r);
   if (p.moving) p.moveAim = Math.atan2(dy, dx);
@@ -1819,13 +1840,15 @@ function drawPipeArm(flash) {
 function drawPlayer(p = game.player, scale = 1) {
   const k = MECH.scale / MECH.spriteScale;
   const moving = p.moving ? 1 : 0;
-  const step = Math.sin(p.walk * 12) * 2.2 * moving;
-  const bob = -Math.abs(Math.sin(p.walk * 12)) * 1.2 * moving;
+  const stiff = p.stepT !== undefined;
+  const step = stiff ? (p.stompLeg || 1) * 4 * moving : Math.sin(p.walk * 12) * 2.2 * moving;
+  const bob = stiff ? -(p.stompLift || 0) : -Math.abs(Math.sin(p.walk * 12)) * 1.2 * moving;
   const local = Math.PI / 2;
+  const lift = stiff ? 1 + (p.stompLift || 0) * 0.012 - (p.squash || 0) * 0.45 : 1;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(p.aim - Math.PI / 2);
-  ctx.scale(scale, scale);
+  ctx.scale(scale * lift, scale * lift);
   const hot = p === game.player && state !== "title" ? game.overclock > 0 : false;
   const cold = p === game.player && state !== "title" ? game.recoil > 0 : false;
   if (hot) {
@@ -1869,6 +1892,20 @@ function mechNozzle(p, scale = 1) {
   const local = Math.PI / 2;
   const len = MECH.pipeLength + 2;
   return mechPoint(p, MECH.shoulder[0] + Math.cos(local) * len, MECH.shoulder[1] + Math.sin(local) * len, scale);
+}
+
+const STOMP_QUIPS = ["쿵", "덜컹", "삐걱", "끼익", "철컥", "쿠웅", "어기적"];
+
+function stompLand(p) {
+  p.squash = 0.12;
+  game.shake = Math.min(3, game.shake + 1.2);
+  sfx("stomp");
+  for (let i = 0; i < 5; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const life = rand(0.25, 0.45);
+    game.particles.push({ x: p.x + Math.cos(a) * p.r * 0.7, y: p.y + Math.sin(a) * p.r * 0.7, vx: Math.cos(a) * rand(40, 90), vy: Math.sin(a) * rand(40, 90), life, max: life, color: "#8a8172", size: rand(3, 6) });
+  }
+  if (Math.random() < CONFIG.player.stomp.quip) addText(p.x + rand(-24, 24), p.y - 56, STOMP_QUIPS[Math.floor(Math.random() * STOMP_QUIPS.length)], "#9aa3ad");
 }
 
 function updateFacing(p) {

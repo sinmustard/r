@@ -84,6 +84,11 @@ const SFX_LIB = {
     noise(0.12, 0.25, 700);
   },
   hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
+  stomp: () => {
+    tone("square", 95 + Math.random() * 20, 45, 0.09, 0.16);
+    noise(0.06, 0.1, 400);
+    tone("square", 1200 + Math.random() * 400, 900, 0.03, 0.025, 0.02);
+  },
   hurt: () => {
     tone("sawtooth", 220, 90, 0.16, 0.15);
     noise(0.1, 0.12, 1200);
