@@ -1,6 +1,6 @@
 (() => {
   const t = window.LOAD_TIME;
-  for (const name of ["base", "overlay", "route", "maintenance", "sewer"]) {
+  for (const name of ["base", "overlay", "route", "maintenance", "sewer", "commands"]) {
     const css = document.createElement("link");
     css.rel = "stylesheet";
     css.href = "css/" + name + ".css?t=" + t;

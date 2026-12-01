@@ -419,6 +419,8 @@ function updateCleanerSpecials(dt, dmgMul) {
         a.reach = Math.max(a.reach, b.reach);
         a.x = (a.x + b.x) / 2;
         a.y = (a.y + b.y) / 2;
+        a.slotIds = (a.slotIds || []).concat(b.slotIds || []);
+        if (g.cleanerCommand && g.cleanerCommand.selected.has(b)) { g.cleanerCommand.selected.delete(b); g.cleanerCommand.selected.add(a); }
         if (g.selectedCleaner === b) { a.role = b.role; a.order = b.order; g.selectedCleaner = a; }
         b.dead = true;
         burst(a.x, a.y, "#e8b931", 16, 180);

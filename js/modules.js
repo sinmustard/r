@@ -10,6 +10,7 @@ const MODULE_TYPES = {
   knockback: { name: "밀쳐내기", icon: 15, mul: 1.5 },
   slow: { name: "감속", icon: 16, mul: 1, amount: 0.25, time: 2 },
   shield: { name: "보호막", icon: 17, mul: 1, ratio: 0.15 },
+  capacity: { name: "사출 한도 증가", icon: 5, mul: 1, add: 2 },
   role_attack: { name: "공격 지령", icon: 0, mul: 1 },
   role_facility: { name: "설비 작업", icon: 1, mul: 1 },
   role_guard: { name: "호위 지령", icon: 17, mul: 1 },
@@ -22,6 +23,7 @@ const CARTRIDGES = [
     id: "cleaner",
     name: "청소 로봇 사출",
     mods: {
+      capacity: "동시 사출 한도 +2대. 융합 로봇은 2대분을 사용한다.",
       role_attack: "사출한 로봇은 적 공격을 우선한다. 역할 모듈은 하나만 장착 가능.",
       role_facility: "사출한 로봇은 배전함 등 설비를 우선 공격한다. 역할 모듈은 하나만 장착 가능.",
       role_guard: "사출한 로봇은 본체 주변을 호위한다. 역할 모듈은 하나만 장착 가능.",
