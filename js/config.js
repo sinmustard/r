@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.21.10";
+const VERSION = "0.22";
 
 const CONFIG = {
   width: 1280,
@@ -108,6 +108,9 @@ const CONFIG = {
     tankRecoverTime: 6,
     tankRecoverDelay: 0.5,
     floodNeutralizedDuration: 0.5,
+    floodBulletEvery: 1.3,
+    floodBulletRadius: 16,
+    floodBulletWarn: 0.9,
     reactionBossDamage: 35
   },
   steelWave: { warn: 1.4, maxRadius: 320, speed: 170, thickness: 18, gapWidth: Math.PI / 3, gapOffset: Math.PI / 3, damage: 35 },

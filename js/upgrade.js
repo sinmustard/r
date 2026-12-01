@@ -79,6 +79,7 @@ function hasType(skill, type) {
 function offerProblem(offer, slot) {
   if (maint.bought) return maint.mode === "boss" ? "보스 보상을 이미 받았어요" : "이번 정비에서 이미 모듈을 획득했어요";
   if (offer.type === "special" && !game.specialUnlocked) return "첫 보스를 쓰러뜨리면 전용 모듈이 열려요";
+  if (offer.type.startsWith("role_") && slotsOf(offer.skill).some(m => m && m.type.startsWith("role_"))) return "역할 모듈은 하나만 장착할 수 있어요";
   if (hasType(offer.skill, offer.type)) return "같은 종류가 이미 장착돼 있어요";
   if (game.scrap < offerPrice(offer)) return "고철이 부족해요";
   if (!slotsOf(offer.skill).some(m => !m)) return "빈 슬롯이 없어요 · 회수로 자리를 만드세요";
@@ -92,6 +93,7 @@ function makeRecs(kind = "rec", specialOnly = false) {
     for (const type of Object.keys(c.mods)) {
       if (specialOnly && type !== "special") continue;
       if (type === "special" && !game.specialUnlocked) continue;
+      if (type.startsWith("role_") && slotsOf(c.id).some(m => m && m.type.startsWith("role_"))) continue;
       if (!hasType(c.id, type)) pool.push({ kind, skill: c.id, type });
     }
   }

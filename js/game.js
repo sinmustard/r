@@ -656,27 +656,53 @@ function toggleAutoAim() {
   if (state === "play" || state === "pause") addText(game.player.x, game.player.y - 70, settings.autoAim ? "오토에임 켜짐" : "오토에임 꺼짐", "#e8b931");
 }
 
+function selectedCleaner() {
+  const list = game.cleaners.filter(r => !r.dead);
+  if (!list.includes(game.selectedCleaner)) game.selectedCleaner = list[0] || null;
+  return game.selectedCleaner;
+}
+
+function cycleCleaner() {
+  const list = game.cleaners.filter(r => !r.dead);
+  const at = list.indexOf(game.selectedCleaner);
+  game.selectedCleaner = list.length ? list[(at + 1) % list.length] : null;
+}
+
+function cleanerOrder(r) {
+  return r.order || (r.order = { mode: r.role || "auto", target: null });
+}
+
 function setCleanerOrder(mode) {
+  const r = selectedCleaner();
+  if (!r) return;
   let target = null;
   if (mode === "target") {
-    const point = settings.autoAim ? game.player : mouse;
+    const point = settings.autoAim ? r : mouse;
     target = nearest(game.enemies.filter(e => !e.dead && e.hp > 0 && !e.held && !e.thrown), point, settings.autoAim ? Infinity : 110);
-    if (!target) { addText(game.player.x, game.player.y - 70, "지정할 대상이 없음", "#bfc7cc"); return; }
+    if (!target) { addText(r.x, r.y - 30, "지정할 대상이 없음", "#bfc7cc"); return; }
   }
-  game.cleanerOrder = { mode, target };
-  for (const r of game.cleaners) if (r.mode === "return") r.mode = "work";
-  addText(game.player.x, game.player.y - 70, mode === "target" ? "청소 로봇 · 목표 지정" : mode === "guard" ? "청소 로봇 · 본체 호위" : "청소 로봇 · 자동", "#76dacb");
+  r.order = { mode, target };
+  r.mode = "work";
+  addText(r.x, r.y - 30, mode === "target" ? "목표 지정" : mode === "guard" ? "본체 호위" : "자율 행동", "#76dacb");
 }
 
 function cleanerTarget(r, sight) {
-  const order = game.cleanerOrder || { mode: "auto" };
-  if (order.mode === "target" && order.target && !order.target.dead && order.target.hp > 0) return order.target;
-  if (order.mode === "target") game.cleanerOrder = { mode: "auto", target: null };
-  return nearest(game.enemies.filter(e => !e.dead && !e.held && !e.thrown && (order.mode !== "guard" || dist(e, game.player) <= 230)), r, sight);
+  const order = cleanerOrder(r);
+  if (order.mode === "target" && order.target && !order.target.dead && order.target.hp > 0 && !order.target.held && !order.target.thrown) return order.target;
+  if (order.mode === "target") { order.mode = r.role || "auto"; order.target = null; }
+  const list = game.enemies.filter(e => !e.dead && e.hp > 0 && !e.held && !e.thrown);
+  if (order.mode === "collect") return null;
+  if (order.mode === "facility") return nearest(list.filter(e => e.cleanerOnly), r, Infinity);
+  return nearest(list.filter(e => !e.cleanerOnly && (order.mode !== "guard" || dist(e, game.player) <= 230)), r, sight);
+}
+
+function cleanerRole() {
+  for (const role of ["attack", "facility", "guard", "collect"]) if (modOn("cleaner", "role_" + role)) return role;
+  return "auto";
 }
 
 function autoAimTarget() {
-  return nearest(game.enemies.filter(e => !e.dead && e.hp > 0 && !e.held && !e.thrown), game.player, Infinity);
+  return nearest(game.enemies.filter(e => !e.dead && e.hp > 0 && !e.held && !e.thrown && !e.cleanerOnly), game.player, Infinity);
 }
 
 function aimDirectionFrom(origin) {
@@ -726,8 +752,9 @@ function onPress(code) {
     return;
   }
   if (state !== "play") return;
+  if (code === "Tab") cycleCleaner();
   if (keyIs("order", code)) setCleanerOrder("target");
-  if (keyIs("guard", code)) setCleanerOrder(game.cleanerOrder && game.cleanerOrder.mode === "guard" ? "auto" : "guard");
+  if (keyIs("guard", code)) setCleanerOrder(selectedCleaner() && cleanerOrder(selectedCleaner()).mode === "guard" ? "auto" : "guard");
   if (keyIs("claw", code)) useClaw();
   if (keyIs("cleaner", code)) ejectCleaner();
   if (keyIs("recall", code)) recallCleaners();
@@ -812,6 +839,8 @@ function ejectCleaner() {
     reach: c.attackRange * reachMul,
     speed: c.speed * mm("cleaner", "moveSpeed"),
     interval: c.attackInterval,
+    role: cleanerRole(),
+    order: { mode: cleanerRole(), target: null },
     mode: "work",
     attackTimer: 0,
     bump: 0,
@@ -894,12 +923,13 @@ function clawImpact(e) {
     damageEnemy(e, k.selfDamage * dmg);
     if (slow) applySlow(e);
   }
+  const hitOwners = new Set();
   for (const o of g.enemies) {
     if (o === e || o.dead || o.held || hits.has(o)) continue;
     const d = dist(o, e);
     if (d <= k.impactRadius * mm("claw", "range") + o.r) {
       hits.add(o);
-      damageEnemy(o, k.impactDamage * dmg, "claw");
+      damageEnemy(o, k.impactDamage * dmg, "claw", { hitOwners });
       if (slow) applySlow(o);
       if (isBossLike(o)) continue;
       o.stun = Math.max(o.stun || 0, stun);
@@ -1032,6 +1062,10 @@ function hitTarget(t, dmg) {
 function damageEnemy(e, amount, source = "", options = {}) {
   if (e.transition || e.invulnerable || e.dead || e.hp <= 0) return;
   if (e.tankId && e.owner) { damageEnemy(e.owner, amount, source, options); return; }
+  if (e.kind === "chemical-factory" && options.hitOwners) {
+    if (options.hitOwners.has(e)) return;
+    options.hitOwners.add(e);
+  }
   if (e.cleanerOnly && source !== "cleaner") return;
   amount *= enemyDamageMul(e);
   if (e.miniboss && source === "cleaner") amount *= CONFIG.miniboss.cleanerDamageMul;
@@ -1194,6 +1228,7 @@ function updateCleaners(dt) {
     r.flash = Math.max(0, r.flash - dt);
     r.bump = Math.max(0, r.bump - dt);
     r.attackTimer -= dt;
+    if (cleanerOrder(r).mode === "collect" && r.carry >= r.carryMax) r.mode = "return";
     if (r.launch > 0) {
       r.launch -= dt;
       r.x = clamp(r.x + r.vx * dt, r.r, W - r.r);
@@ -1202,7 +1237,9 @@ function updateCleaners(dt) {
     }
     let tx = null;
     let ty = null;
+    const order = cleanerOrder(r);
     const escape = cleanerEscape(r);
+    r.evading = !!escape;
     if (escape) {
       tx = escape.x;
       ty = escape.y;
@@ -1223,7 +1260,7 @@ function updateCleaners(dt) {
     } else {
       const enemy = cleanerTarget(r, sight);
       const nearScrap = r.carry < r.carryMax ? nearest(g.scraps, r, c.grabRange) : null;
-      if ((!g.cleanerOrder || g.cleanerOrder.mode === "auto") && nearScrap && (!enemy || dist(r, enemy) > dist(r, nearScrap) + 40)) {
+      if ((order.mode === "auto" || order.mode === "collect") && nearScrap && (!enemy || dist(r, enemy) > dist(r, nearScrap) + 40)) {
         tx = nearScrap.x;
         ty = nearScrap.y;
       } else if (enemy) {
@@ -1239,7 +1276,7 @@ function updateCleaners(dt) {
           tx = enemy.x;
           ty = enemy.y;
         }
-      } else if (g.cleanerOrder && g.cleanerOrder.mode === "guard") {
+      } else if (order.mode === "guard") {
         tx = p.x + Math.cos(i * 1.7) * 70;
         ty = p.y + Math.sin(i * 1.7) * 70;
       } else {
@@ -1466,6 +1503,7 @@ function drawCleaners() {
   for (const r of game.cleaners) {
     ctx.save();
     ctx.translate(r.x, r.y);
+    if (selectedCleaner() === r) { ctx.strokeStyle = "#76dacb"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r.r + 9, 0, Math.PI * 2); ctx.stroke(); }
     ctx.rotate(r.angle);
     const f = r.bump > 0 ? 3 : 0;
     const spin = game.time * 18;
@@ -1522,6 +1560,8 @@ function drawCleaners() {
     ctx.fillStyle = "#e8b931";
     ctx.fillRect(r.r * 0.55, -2, 4, 4);
     ctx.restore();
+    ctx.fillStyle = "#b9e6dc"; ctx.font = "11px " + FONT; ctx.textAlign = "center";
+    ctx.fillText((game.cleaners.indexOf(r)+1) + " · " + (r.evading ? "대피" : r.mode === "return" ? "회수" : ({auto:"자동",target:"목표",attack:"공격",facility:"설비",guard:"호위",collect:"수집"}[cleanerOrder(r).mode] || "자동")), r.x, r.y-r.r-13);
     for (let i = 0; i < r.carry; i++) {
       ctx.fillStyle = "#cfd6e0";
       ctx.fillRect(r.x - r.carry * 3 + i * 6, r.y - r.r - 9, 4, 4);
@@ -1989,7 +2029,8 @@ function drawHud() {
   ctx.font = "13px " + FONT;
   ctx.fillStyle = "#f2c65b";
   ctx.fillText(keyLabel("autoAim") + " · 오토에임 " + (settings.autoAim ? "켜짐" : "꺼짐") + " / " + keyLabel("claw") + " 집게 / " + keyLabel("spray") + " 폐수", 20, 84);
-  ctx.fillText(keyLabel("order") + " 목표 / " + keyLabel("guard") + " 호위·자동 · " + ({auto:"자동",target:"목표 공격",guard:"본체 호위"}[(g.cleanerOrder || {}).mode || "auto"]), 20, 102);
+  const selected = selectedCleaner();
+  ctx.fillText("Tab 로봇 선택 / " + keyLabel("order") + " 목표 / " + keyLabel("guard") + " 호위 · " + (selected ? (g.cleaners.indexOf(selected) + 1) + "번 " + ({auto:"자동",target:"목표 공격",guard:"호위",attack:"공격",facility:"설비",collect:"수집"}[cleanerOrder(selected).mode] || "자동") + (selected.evading ? " · 대피 중" : selected.mode === "return" ? " · 회수 중" : "") : "로봇 없음"), 20, 102);
   drawBar(20, 20, 260, 22, p.hp / p.maxHp, p.hp / p.maxHp > 0.3 ? "#4caf6a" : "#e05252", "내구도", Math.ceil(p.hp) + " / " + p.maxHp + (g.shield > 0 ? " + 보호막 " + Math.ceil(g.shield) : ""));
   if (g.shield > 0) {
     ctx.fillStyle = "rgba(90, 176, 255, 0.75)";

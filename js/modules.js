@@ -10,6 +10,10 @@ const MODULE_TYPES = {
   knockback: { name: "밀쳐내기", icon: 15, mul: 1.5 },
   slow: { name: "감속", icon: 16, mul: 1, amount: 0.25, time: 2 },
   shield: { name: "보호막", icon: 17, mul: 1, ratio: 0.15 },
+  role_attack: { name: "공격 지령", icon: 0, mul: 1 },
+  role_facility: { name: "설비 작업", icon: 1, mul: 1 },
+  role_guard: { name: "호위 지령", icon: 17, mul: 1 },
+  role_collect: { name: "수집 지령", icon: 14, mul: 1 },
   special: { name: "전용", icon: null, mul: 1 }
 };
 
@@ -18,6 +22,10 @@ const CARTRIDGES = [
     id: "cleaner",
     name: "청소 로봇 사출",
     mods: {
+      role_attack: "사출한 로봇은 적 공격을 우선한다. 역할 모듈은 하나만 장착 가능.",
+      role_facility: "사출한 로봇은 배전함 등 설비를 우선 공격한다. 역할 모듈은 하나만 장착 가능.",
+      role_guard: "사출한 로봇은 본체 주변을 호위한다. 역할 모듈은 하나만 장착 가능.",
+      role_collect: "사출한 로봇은 고철 수집을 우선한다. 역할 모듈은 하나만 장착 가능.",
       damage: "청소 로봇 공격 피해 ×1.35",
       range: "청소 로봇이 적을 찾는 거리와 공격 거리 ×1.3",
       cooldown: "사출 대기시간 ×0.7",

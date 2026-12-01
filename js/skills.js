@@ -51,12 +51,13 @@ function cubeImpact(c) {
   c.thrown = null;
   c.dead = true;
   const dmg = c.dmg || k.throwDamage;
+  const hitOwners = new Set();
   for (const e of g.enemies) {
     if (e.dead || e.held || furnaceHit && (e === furnaceHit.boss || e === furnaceHit.part)) continue;
     if (e.type === "part" && dist(e, c) > e.r + c.r) continue;
     const d = dist(e, c);
     if (d <= k.throwRadius + e.r) {
-      damageEnemy(e, dmg, "scrapThrow");
+      damageEnemy(e, dmg, "scrapThrow", { hitOwners });
       if (isBossLike(e)) continue;
       e.stun = Math.max(e.stun || 0, CONFIG.claw.stun);
       if (d > 0) {
@@ -95,11 +96,12 @@ function explodeMine(m) {
   m.dead = true;
   const radius = m.radius || k.blastRadius;
   const dmg = m.dmg || k.damage;
+  const hitOwners = new Set();
   for (const e of g.enemies) {
     if (e.dead) continue;
     const d = dist(e, m);
     if (d <= radius + e.r) {
-      damageEnemy(e, dmg);
+      damageEnemy(e, dmg, "mine", { hitOwners });
       if (m.slow) applySlow(e);
       if (isBossLike(e)) continue;
       e.stun = Math.max(e.stun || 0, 0.4);
@@ -417,6 +419,7 @@ function updateCleanerSpecials(dt, dmgMul) {
         a.reach = Math.max(a.reach, b.reach);
         a.x = (a.x + b.x) / 2;
         a.y = (a.y + b.y) / 2;
+        if (g.selectedCleaner === b) { a.role = b.role; a.order = b.order; g.selectedCleaner = a; }
         b.dead = true;
         burst(a.x, a.y, "#e8b931", 16, 180);
         addText(a.x, a.y - 26, "융합!", "#e8b931");
@@ -431,7 +434,8 @@ function updateCleanerSpecials(dt, dmgMul) {
     const range = (r.r + r.reach) * f.spinRangeMul;
     const near = g.enemies.filter(e => cleanerCanHit(e) && !e.held && !e.thrown && dist(e, r) <= range + e.r);
     if (near.length < 2) continue;
-    for (const e of near) damageEnemy(e, r.dmg * dmgMul, "cleaner");
+    const hitOwners = new Set();
+    for (const e of near) damageEnemy(e, r.dmg * dmgMul, "cleaner", { hitOwners });
     r.spinTimer = f.spinInterval;
     r.spinFx = 0.25;
     burst(r.x, r.y, "#e8b931", 8, 160);

@@ -91,6 +91,7 @@ function updateHazards(dt) {
   const cleanerDot = new Map();
   for (const h of g.hazards) {
     if (h.dead) continue;
+    if (h.floodOwner && (h.floodOwner.dead || h.floodOwner.t >= h.floodOwner.warn + h.floodOwner.active)) { h.dead = true; continue; }
     const o = h.owner;
     if (o && !h.started && (o.dead || o.hp <= 0 || o.held || o.thrown || o.stun > 0)) {
       h.dead = true;
@@ -344,7 +345,11 @@ function furnaceOverheat(b) {
 BOSS_DEFS["steel-factory"] = {
   phases: [0.5],
   idle: [1.4, 0.9],
-  onPhase: b => { if (b.phase === 1 && !b.furnaceBroken) b.act = furnaceOverheat(b); },
+  onPhase: b => {
+    if (b.phase !== 1) return;
+    if (!b.furnaceBroken && b.furnaceTemp >= CONFIG.bossGimmick.heatThreshold) b.act = furnaceOverheat(b);
+    else { b.invulnerable = false; b.overheatPrevented = true; showBanner(b.furnaceBroken ? "용광로 파괴 · 과열 방지" : "냉각 성공 · 과열 방지"); }
+  },
   onPattern: b => { if (!b.furnaceBroken) b.furnaceTemp = Math.min(100, (b.furnaceTemp || 0) + CONFIG.bossGimmick.heatPerPattern); },
   onStart: b => {
     b.furnaceTemp = 0;
@@ -591,19 +596,25 @@ BOSS_DEFS["chemical-factory"] = {
     },
     flood: b => {
       const safe = floodPads(b);
+      if (!safe) return makeAct(0.5, []);
       const target = safe[0], p = game.player;
       for (const h of game.hazards) {
         if (h.dead || !(h.damage || h.dps)) continue;
         for (let i = 0; i <= 12; i++) if (hazardHits(h, { x:p.x+(target.x-p.x)*i/12,y:p.y+(target.y-p.y)*i/12,r:p.r })) { h.dead=true; break; }
       }
       const ev = [[0, () => {
-        addHazard({ shape: "flood", safe, warn: 3, active: 5 * (CONFIG.bossGimmick.floodNeutralizedDuration + (1 - CONFIG.bossGimmick.floodNeutralizedDuration) * tankStrength(b, "central")), tankId: "central", dps: 30, color: "#7ad13a" });
+        const flood = addHazard({ shape: "flood", safe, warn: 3, active: 5 * (CONFIG.bossGimmick.floodNeutralizedDuration + (1 - CONFIG.bossGimmick.floodNeutralizedDuration) * tankStrength(b, "central")), tankId: "central", dps: 30, color: "#7ad13a" });
+        flood.barrage = 0;
+        flood.move = (h, dt) => {
+          if (h.t < h.warn || h.t >= h.warn + h.active) return;
+          h.barrage -= dt;
+          if (h.barrage > 0) return;
+          h.barrage = CONFIG.bossGimmick.floodBulletEvery;
+          const side = (h.volley = (h.volley || 0) + 1) % 2 ? 1 : -1;
+          for (const pad of h.safe) addHazard({shape:"circle",x:pad.x + side * 24,y:pad.y,r:CONFIG.bossGimmick.floodBulletRadius,warn:CONFIG.bossGimmick.floodBulletWarn,active:0.12,damage:16,color:"#bd8ae3",floodOwner:h});
+        };
         showBanner("긴급 배출 · 발판으로 피하세요");
       }]];
-      if (b.floods > 0) ev.push([1.6, bb => {
-        const far = safe.reduce((best, spot) => dist(spot, game.player) > dist(best, game.player) ? spot : best, safe[0]);
-        throwBarrel(bb, far, true);
-      }]);
       b.floods = (b.floods || 0) + 1;
       return makeAct(8.2, ev);
     }
@@ -788,13 +799,16 @@ BOSS_DEFS["central-ai"] = {
       for (let i = 0; i < 6; i++) ev.push([i * 0.32, (b, p) => addHazard({ shape: "circle", x: p.x, y: p.y, r: 48, warn: 0.75, active: 0.12, damage: 24, color: "#5ff0c8" })]);
       return makeAct(6 * 0.32 + 1, ev);
     },
-    security: () => makeAct(2.6, [[0, () => {
-      securityTiles(0.35, 1.2);
-      for (let i = 0; i < 2; i++) {
-        const a = Math.random() < 0.5 ? 0 : Math.PI / 2;
-        addHazard({ shape: "rect", x: rand(200, W - 200), y: rand(180, H - 180), angle: a, len: 380, width: 22, warn: 0.6, active: 4, damage: 20, color: "#5ff0c8" });
-      }
-    }]]),
+    security: () => {
+      const token = {};
+      return makeAct(2.6, [[0, () => {
+        securityTiles(0.35, 1.2);
+        for (let i = 0; i < 2; i++) {
+          const a = Math.random() < 0.5 ? 0 : Math.PI / 2;
+          addHazard({shape:"rect",x:rand(200,W-200),y:rand(180,H-180),angle:a,len:380,width:22,warn:0.6,active:2,damage:20,color:"#5ff0c8",securityToken:token});
+        }
+      }], [2.6, () => { for (const h of game.hazards) if (h.securityToken === token) h.dead = true; }]]);
+    },
     clone: b => {
       const spots = [[180, 200], [W - 180, 200], [W / 2, H - 170]];
       const ev = [[0, bb => {
@@ -1361,7 +1375,9 @@ function cleanerPad(r) {
     const from = list.length ? list : flood.safe;
     r.pad = from.reduce((a, c) => (dist(c, r) < dist(a, r) ? c : a), from[0]);
   }
-  return r.pad ? { x: r.pad.x, y: r.pad.y, pad: true } : null;
+  if (!r.pad) return null;
+  const options = [[0,0],[-45,0],[45,0],[0,-45],[0,45]].map(([x,y])=>({x:r.pad.x+x,y:r.pad.y+y,pad:true}));
+  return options.find(o=>cleanerSafeAt(r,o.x,o.y)) || options[0];
 }
 
 function floodPadOk(b, s, pads, gap) {
@@ -1372,33 +1388,46 @@ function floodPadOk(b, s, pads, gap) {
   return !game.bossShots.some(t => t.kind === "barrel" && Math.hypot(t.tx - s.x, t.ty - s.y) < 70 + s.r);
 }
 
-function floodPads(b) {
-  const p = game.player;
-  const r = 80;
-  const warn = 3;
-  const reach = s => dist(p, s) - s.r + p.r * 0.5 <= CONFIG.player.speed * warn * 0.8;
-  const cells = [];
-  for (let x = 140; x <= W - 140; x += 100) for (let y = 160; y <= H - 160; y += 100) cells.push({ x, y, r });
-  cells.sort(() => Math.random() - 0.5);
-  const puddleFree = s => !game.hazards.some(h => !h.dead && h.chem && h.shape === "circle" && dist(h, s) < h.r + s.r);
-  const build = (gap, clean) => {
-    const pads = [];
-    const near = cells.filter(s => reach(s) && floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s)));
-    if (!near.length) return null;
-    pads.push(near[0]);
-    for (const s of cells) {
-      if (pads.length >= 3) break;
-      if (floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s))) pads.push(s);
+function floodRoute(b, to) {
+  const p = game.player, step = 40;
+  const valid = o => o.x >= p.r && o.x <= W-p.r && o.y >= p.r && o.y <= H-p.r && dist(o,b) > b.r+p.r+8;
+  const key = o => Math.round(o.x/step) + ":" + Math.round(o.y/step);
+  const start = {x:clamp(Math.round(p.x/step)*step,p.r,W-p.r),y:clamp(Math.round(p.y/step)*step,p.r,H-p.r)};
+  const queue = [start], seen = new Set([key(start)]);
+  for (let i=0;i<queue.length;i++) {
+    const at=queue[i];
+    if (dist(at,to)<to.r-p.r*.5) { const path=[]; for(let o=at;o;o=o.prev)path.push(o); return path.reverse(); }
+    for(const [dx,dy] of [[step,0],[-step,0],[0,step],[0,-step]]) {
+      const next={x:at.x+dx,y:at.y+dy,prev:at};
+      if(!valid(next)||seen.has(key(next)))continue;
+      seen.add(key(next));queue.push(next);
     }
-    return pads.length >= 3 ? pads : null;
-  };
-  const safe = build(230, true) || build(180, true) || build(230, false) || build(180, false) || build(120, false);
-  const pads = safe || [{ x: clamp(p.x, 140, W - 140), y: clamp(p.y, 160, H - 160), r }, { x: 140, y: 160, r }, { x: W - 140, y: H - 160, r }];
-  for (const h of game.hazards) {
-    if (h.dead || h.shape !== "circle" || !(h.chem || h.react)) continue;
-    if (pads.some(s => dist(h, s) < h.r + s.r)) h.dead = true;
   }
-  return pads.map(s => ({ x: s.x, y: s.y, r: s.r }));
+  return null;
+}
+
+function floodPads(b) {
+  const p=game.player, cells=[];
+  for(let x=140;x<=W-140;x+=100)for(let y=160;y<=H-120;y+=100)if(dist({x,y},b)>b.r+90)cells.push({x,y,r:80});
+  cells.sort((a,c)=>dist(a,p)-dist(c,p));
+  const safe=[];
+  for(const s of cells) {
+    if(safe.some(o=>dist(o,s)<180))continue;
+    const path=floodRoute(b,s);
+    if(!path)continue;
+    let length=dist(p,path[0]);for(let i=1;i<path.length;i++)length+=dist(path[i-1],path[i]);
+    if(!safe.length && length>CONFIG.player.speed*3*.8)continue;
+    safe.push(s);
+    if(safe.length===3)break;
+  }
+  if(safe.length<3)return null;
+  const path=floodRoute(b,safe[0]);
+  for(const h of game.hazards) {
+    if(h.dead||!(h.damage||h.dps||h.barrelMark))continue;
+    if(safe.some(s=>hazardHits(h,{x:s.x,y:s.y,r:s.r}))||path.some(o=>hazardHits(h,{x:o.x,y:o.y,r:p.r+30})))h.dead=true;
+  }
+  for(const shot of game.bossShots)if(shot.kind==="barrel")shot.dead=true;
+  return safe;
 }
 
 function barrierGap(p) {
