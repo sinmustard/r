@@ -9,7 +9,11 @@ const SFX = {
 const SFX_GAP = { pick: 0.05, hurt: 0.12, impact: 0.06, hit: 0.08, explode: 0.05, ui: 0.03 };
 
 function soundOn() {
-  return typeof settings === "undefined" || settings.sound !== false;
+  return typeof settings === "undefined" || settings.volume > 0;
+}
+
+function sfxVolume() {
+  if (SFX.master) SFX.master.gain.value = CONFIG.sound.volume * (typeof settings === "undefined" ? 1 : settings.volume / 100);
 }
 
 function sfxInit() {
@@ -21,7 +25,7 @@ function sfxInit() {
   if (!AC) return;
   SFX.ctx = new AC();
   SFX.master = SFX.ctx.createGain();
-  SFX.master.gain.value = CONFIG.sound.volume;
+  sfxVolume();
   SFX.master.connect(SFX.ctx.destination);
   const len = SFX.ctx.sampleRate;
   SFX.noise = SFX.ctx.createBuffer(1, len, SFX.ctx.sampleRate);

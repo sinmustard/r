@@ -17,7 +17,6 @@ const CARTRIDGES = [
   {
     id: "cleaner",
     name: "청소 로봇 사출",
-    key: "Q",
     mods: {
       damage: "청소 로봇 공격 피해 ×1.35",
       range: "청소 로봇이 적을 찾는 거리와 공격 거리 ×1.3",
@@ -31,7 +30,6 @@ const CARTRIDGES = [
   {
     id: "sludge",
     name: "오염 폐수 방출",
-    key: "우클릭",
     mods: {
       damage: "폐수 초당 피해 ×1.35",
       range: "물줄기의 길이와 폭 ×1.3 (잔류 오염 웅덩이도 커짐)",
@@ -44,7 +42,6 @@ const CARTRIDGES = [
   {
     id: "claw",
     name: "집게팔",
-    key: "좌클릭",
     mods: {
       damage: "던졌을 때 충돌 피해 ×1.35",
       range: "잡을 수 있는 거리와 충돌 범위 ×1.3",
@@ -58,7 +55,6 @@ const CARTRIDGES = [
   {
     id: "compress",
     name: "고철 압축",
-    key: "F",
     mods: {
       damage: "큐브를 던졌을 때 피해 ×1.35",
       cooldown: "압축 대기시간 ×0.7",
@@ -70,7 +66,6 @@ const CARTRIDGES = [
   {
     id: "mine",
     name: "압축 지뢰",
-    key: "E",
     mods: {
       damage: "지뢰 폭발 피해 ×1.35",
       range: "지뢰 폭발 범위 ×1.3",
@@ -83,7 +78,6 @@ const CARTRIDGES = [
   {
     id: "boost",
     name: "청소 가속화",
-    key: "Shift",
     mods: {
       damage: "가속 중 청소 로봇 공격 피해 ×1.35",
       cooldown: "가속 대기시간 ×0.7",
@@ -95,7 +89,6 @@ const CARTRIDGES = [
   {
     id: "overclock",
     name: "오버클럭",
-    key: "Space",
     mods: {
       cooldown: "오버클럭 대기시간 ×0.7",
       duration: "강화 유지 시간 ×1.4 (반동 3초는 그대로)",

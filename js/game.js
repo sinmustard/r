@@ -254,10 +254,100 @@ function store(key, value) {
   return null;
 }
 
-const settings = Object.assign({ shake: true, sound: true, autoAim: false }, JSON.parse(store("factory-settings") || "{}"));
+const KEY_ACTIONS = [
+  ["up", "위로 이동"],
+  ["down", "아래로 이동"],
+  ["left", "왼쪽으로 이동"],
+  ["right", "오른쪽으로 이동"],
+  ["claw", "집게팔"],
+  ["spray", "오염 폐수"],
+  ["cleaner", "청소 로봇 사출"],
+  ["recall", "청소 로봇 회수"],
+  ["order", "로봇 목표 지정"],
+  ["guard", "로봇 호위 · 자동"],
+  ["mine", "압축 지뢰"],
+  ["compress", "고철 압축"],
+  ["boost", "청소 가속"],
+  ["overclock", "오버클럭"],
+  ["autoAim", "오토에임"],
+  ["pause", "일시정지"]
+];
+
+const DEFAULT_KEYS = {
+  up: ["KeyW", "ArrowUp"],
+  down: ["KeyS", "ArrowDown"],
+  left: ["KeyA", "ArrowLeft"],
+  right: ["KeyD", "ArrowRight"],
+  claw: ["KeyJ", null],
+  spray: ["KeyK", null],
+  cleaner: ["KeyQ", null],
+  recall: ["KeyR", null],
+  order: ["KeyG", null],
+  guard: ["KeyH", null],
+  mine: ["KeyE", null],
+  compress: ["KeyF", null],
+  boost: ["ShiftLeft", "ShiftRight"],
+  overclock: ["Space", null],
+  autoAim: ["KeyT", null],
+  pause: ["KeyP", null]
+};
+
+const settings = Object.assign({ shake: true, volume: 100, autoAim: false }, JSON.parse(store("factory-settings") || "{}"));
+if (settings.sound === false && settings.volume === 100) settings.volume = 0;
+delete settings.sound;
+settings.keys = loadKeys(settings.keys);
+
+function loadKeys(saved) {
+  const out = {};
+  for (const [a] of KEY_ACTIONS) {
+    const v = saved && Array.isArray(saved[a]) ? saved[a] : DEFAULT_KEYS[a];
+    out[a] = [0, 1].map(i => (typeof v[i] === "string" ? v[i] : null));
+  }
+  return out;
+}
 
 function saveSettings() {
   store("factory-settings", JSON.stringify(settings));
+}
+
+function keyIs(action, code) {
+  return settings.keys[action].includes(code);
+}
+
+function keyHeld(action) {
+  return settings.keys[action].some(c => c && keys.has(c));
+}
+
+const KEY_SYMBOLS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Space: "Space", Enter: "Enter", Tab: "Tab", Backspace: "Backspace", CapsLock: "Caps", Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/" };
+
+function keyName(code, side) {
+  if (!code) return "-";
+  if (KEY_SYMBOLS[code]) return KEY_SYMBOLS[code];
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad/.test(code)) return "Num" + code.slice(6);
+  const m = code.match(/^(Shift|Control|Alt|Meta)(Left|Right)$/);
+  if (m) return (side ? (m[2] === "Left" ? "왼쪽 " : "오른쪽 ") : "") + { Shift: "Shift", Control: "Ctrl", Alt: "Alt", Meta: "Meta" }[m[1]];
+  return code;
+}
+
+function keyLabel(action) {
+  const names = [...new Set(settings.keys[action].filter(Boolean).map(c => keyName(c)))];
+  return names.length ? names.join("/") : "없음";
+}
+
+function cartKey(cart) {
+  const map = { cleaner: "cleaner", sludge: "spray", claw: "claw", compress: "compress", mine: "mine", boost: "boost", overclock: "overclock" };
+  const label = map[cart.id] ? keyLabel(map[cart.id]) : "";
+  if (cart.id === "claw") return label + "·좌클릭";
+  if (cart.id === "sludge") return label + "·우클릭";
+  return label;
+}
+
+function setVolume(v) {
+  settings.volume = clamp(Math.round(v / 5) * 5, 0, 100);
+  saveSettings();
+  if (typeof sfxVolume === "function") sfxVolume();
 }
 
 function clearCount() {
@@ -300,21 +390,38 @@ function goTitle() {
 
 let titleView = "menu";
 let titleIndex = 0;
+let keyCol = 0;
+let keyWait = null;
+let sliderDrag = false;
 
-function setView(v) {
+function setView(v, index) {
   titleView = v;
-  titleIndex = 0;
+  titleIndex = index || 0;
+  keyCol = 0;
+  keyWait = null;
+}
+
+function titleBack() {
+  if (titleView === "keys") setView("settings", 4);
+  else setView("menu");
 }
 
 function titleButtonsFor(view) {
   if (view === "settings") {
     return [
-      { label: "소리 · " + (settings.sound ? "켜짐" : "꺼짐"), action: () => { settings.sound = !settings.sound; saveSettings(); sfx("ui"); } },
+      { label: "소리", slider: true, value: settings.volume, action: () => setVolume(settings.volume > 0 ? 0 : 100) },
       { label: "오토에임 · " + (settings.autoAim ? "켜짐" : "꺼짐"), action: toggleAutoAim },
       { label: "화면 흔들림 · " + (settings.shake ? "켜짐" : "꺼짐"), action: () => { settings.shake = !settings.shake; saveSettings(); } },
       { label: "전체 화면 · " + (document.fullscreenElement ? "켜짐" : "꺼짐"), action: toggleFullscreen },
-      { label: "돌아가기", action: () => setView("menu") }
+      { label: "키 변경", action: () => setView("keys") },
+      { label: "돌아가기", action: () => setView("menu", 3) }
     ];
+  }
+  if (view === "keys") {
+    return KEY_ACTIONS.map(([a, name]) => ({ label: name, keyRow: a, action: () => { keyWait = { action: a, col: keyCol }; } })).concat([
+      { label: "기본값으로", action: () => { settings.keys = loadKeys(null); saveSettings(); } },
+      { label: "돌아가기", action: titleBack }
+    ]);
   }
   if (view === "reset") {
     return [
@@ -348,7 +455,28 @@ const titleScene = {
 };
 
 function titleButtonRect(i) {
+  if (titleView === "keys") {
+    const n = KEY_ACTIONS.length;
+    if (i < n) return { x: 120, y: 112 + i * 31, w: 560, h: 28 };
+    return { x: 120 + (i - n) * 290, y: 616, w: 270, h: 40 };
+  }
+  if (titleView === "settings") return { x: 120, y: 392 + i * 46, w: 340, h: 40 };
   return { x: 120, y: 392 + i * 52, w: 300, h: 42 };
+}
+
+function keyCellRect(i, col) {
+  const r = titleButtonRect(i);
+  return { x: r.x + 260 + col * 150, y: r.y + 3, w: 138, h: r.h - 6 };
+}
+
+function sliderRect(r) {
+  return { x: r.x + 110, y: r.y + r.h / 2 - 6, w: 150, h: 12 };
+}
+
+function sliderSet(x) {
+  const t = sliderRect(titleButtonRect(0));
+  setVolume(((x - t.x) / t.w) * 100);
+  sfx("ui");
 }
 
 function inRect(r, x, y) {
@@ -356,10 +484,16 @@ function inRect(r, x, y) {
 }
 
 function titleHover() {
+  if (sliderDrag) {
+    sliderSet(mouse.x);
+    return true;
+  }
+  if (keyWait) return false;
   const titleButtons = titleButtonsFor(titleView);
   for (let i = 0; i < titleButtons.length; i++) {
     if (inRect(titleButtonRect(i), mouse.x, mouse.y)) {
       titleIndex = i;
+      if (titleButtons[i].keyRow) for (const col of [0, 1]) if (inRect(keyCellRect(i, col), mouse.x, mouse.y)) keyCol = col;
       return true;
     }
   }
@@ -367,40 +501,100 @@ function titleHover() {
 }
 
 function titleClick() {
+  if (keyWait) {
+    keyWait = null;
+    return;
+  }
   const titleButtons = titleButtonsFor(titleView);
   for (let i = 0; i < titleButtons.length; i++) {
-    if (inRect(titleButtonRect(i), mouse.x, mouse.y)) {
-      sfx("ui");
-      titleButtons[i].action();
-      return;
+    const r = titleButtonRect(i);
+    if (!inRect(r, mouse.x, mouse.y)) continue;
+    const b = titleButtons[i];
+    titleIndex = i;
+    if (b.slider) {
+      const t = sliderRect(r);
+      if (mouse.x >= t.x - 12) {
+        sliderDrag = true;
+        sliderSet(mouse.x);
+        return;
+      }
     }
+    if (b.keyRow) {
+      const col = [0, 1].find(c => inRect(keyCellRect(i, c), mouse.x, mouse.y));
+      if (col === undefined) return;
+      keyCol = col;
+    }
+    sfx("ui");
+    b.action();
+    return;
   }
 }
 
+function bindKey(code) {
+  const { action, col } = keyWait;
+  keyWait = null;
+  if (code === "Escape") return;
+  if (code === "Delete" || code === "Backspace") {
+    settings.keys[action][col] = null;
+    saveSettings();
+    return;
+  }
+  const old = settings.keys[action][col];
+  for (const [a] of KEY_ACTIONS) {
+    const list = settings.keys[a];
+    for (let i = 0; i < 2; i++) {
+      if (list[i] !== code || (a === action && i === col)) continue;
+      list[i] = a === action || list[1 - i] === old ? null : old;
+    }
+  }
+  settings.keys[action][col] = code;
+  const other = settings.keys[action][1 - col];
+  if (other === code) settings.keys[action][1 - col] = null;
+  saveSettings();
+  sfx("ui");
+}
+
 function titleKey(code) {
+  if (keyWait) {
+    bindKey(code);
+    return;
+  }
   if (titleView !== "menu" && (code === "Escape" || code === "Backspace")) {
-    setView("menu");
+    titleBack();
     return;
   }
   const titleButtons = titleButtonsFor(titleView);
   const n = titleButtons.length;
+  const b = titleButtons[titleIndex];
   if (code === "KeyW" || code === "ArrowUp") titleIndex = (titleIndex + n - 1) % n;
   if (code === "KeyS" || code === "ArrowDown") titleIndex = (titleIndex + 1) % n;
+  if (code === "KeyA" || code === "ArrowLeft" || code === "KeyD" || code === "ArrowRight") {
+    const dir = code === "KeyA" || code === "ArrowLeft" ? -1 : 1;
+    if (b.slider) {
+      setVolume(settings.volume + dir * 10);
+      sfx("ui");
+    } else if (b.keyRow) keyCol = dir < 0 ? 0 : 1;
+    else if (titleView === "keys" && titleIndex >= KEY_ACTIONS.length) titleIndex = KEY_ACTIONS.length + (dir < 0 ? 0 : 1);
+  }
+  if (code === "Delete" && b.keyRow) {
+    settings.keys[b.keyRow][keyCol] = null;
+    saveSettings();
+  }
   if (code === "Space" || code === "Enter") {
     sfx("ui");
-    titleButtons[titleIndex].action();
+    b.action();
   }
 }
 
 window.addEventListener("keydown", e => {
-  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code) || keyWait) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
   onPress(e.code);
 });
 window.addEventListener("keyup", e => {
   keys.delete(e.code);
-  if (state === "play" && e.code === "KeyE") releaseMine();
+  if (state === "play" && keyIs("mine", e.code)) releaseMine();
 });
 window.addEventListener("blur", () => {
   keys.clear();
@@ -444,6 +638,7 @@ window.addEventListener("mousedown", e => {
   if (state === "play") useClaw();
 });
 window.addEventListener("mouseup", e => {
+  sliderDrag = false;
   if (e.button === 2) mouse.spray = false;
 });
 window.addEventListener("contextmenu", e => e.preventDefault());
@@ -483,7 +678,11 @@ function aimDirectionFrom(origin) {
 }
 
 function onPress(code) {
-  if (code === "KeyT" && ["title", "play", "pause"].includes(state)) {
+  if (state === "title" && (keyWait || titleView === "keys")) {
+    titleKey(code);
+    return;
+  }
+  if (keyIs("autoAim", code) && ["title", "play", "pause"].includes(state)) {
     toggleAutoAim();
     return;
   }
@@ -513,22 +712,22 @@ function onPress(code) {
     if (code === "Escape") goTitle();
     return;
   }
-  if (code === "Escape" || code === "KeyP") {
+  if (code === "Escape" || keyIs("pause", code)) {
     state = state === "play" ? "pause" : "play";
     mouse.spray = false;
-    keys.delete("KeyK");
+    for (const c of settings.keys.spray) keys.delete(c);
     return;
   }
   if (state !== "play") return;
-  if (code === "KeyG") setCleanerOrder("target");
-  if (code === "KeyH") setCleanerOrder(game.cleanerOrder && game.cleanerOrder.mode === "guard" ? "auto" : "guard");
-  if (code === "KeyJ") useClaw();
-  if (code === "KeyQ") ejectCleaner();
-  if (code === "KeyR") recallCleaners();
-  if (code === "KeyE") pressMine();
-  if (code === "KeyF") compressScrap();
-  if (code === "ShiftLeft" || code === "ShiftRight") startBoost();
-  if (code === "Space") startOverclock();
+  if (keyIs("order", code)) setCleanerOrder("target");
+  if (keyIs("guard", code)) setCleanerOrder(game.cleanerOrder && game.cleanerOrder.mode === "guard" ? "auto" : "guard");
+  if (keyIs("claw", code)) useClaw();
+  if (keyIs("cleaner", code)) ejectCleaner();
+  if (keyIs("recall", code)) recallCleaners();
+  if (keyIs("mine", code)) pressMine();
+  if (keyIs("compress", code)) compressScrap();
+  if (keyIs("boost", code)) startBoost();
+  if (keyIs("overclock", code)) startOverclock();
 }
 
 function addText(x, y, text, color) {
@@ -882,10 +1081,10 @@ function updatePlayer(dt) {
   const c = CONFIG.player;
   let dx = 0;
   let dy = 0;
-  if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
-  if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
-  if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
-  if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+  if (keyHeld("up")) dy -= 1;
+  if (keyHeld("down")) dy += 1;
+  if (keyHeld("left")) dx -= 1;
+  if (keyHeld("right")) dx += 1;
   const len = Math.hypot(dx, dy);
   p.moving = len > 0;
   if (p.moving) {
@@ -915,7 +1114,7 @@ function updateSludge(dt) {
   const g = game;
   const s = CONFIG.sludge;
   const p = g.player;
-  const spraying = mouse.spray || keys.has("KeyK");
+  const spraying = mouse.spray || keyHeld("spray");
   if (g.tankLocked && !spraying) g.tankLocked = false;
   const firing = spraying && !g.tankLocked && g.tank > 0;
   sfxLoop("spray", firing && state === "play");
@@ -1782,8 +1981,8 @@ function drawHud() {
   ctx.textAlign = "left";
   ctx.font = "13px " + FONT;
   ctx.fillStyle = "#f2c65b";
-  ctx.fillText(settings.autoAim ? "T · 오토에임 켜짐 / J 집게 / K 폐수" : "T · 오토에임 꺼짐 / J 집게 / K 폐수", 20, 84);
-  ctx.fillText("G 목표 / H 호위·자동 · " + ({auto:"자동",target:"목표 공격",guard:"본체 호위"}[(g.cleanerOrder || {}).mode || "auto"]), 20, 102);
+  ctx.fillText(keyLabel("autoAim") + " · 오토에임 " + (settings.autoAim ? "켜짐" : "꺼짐") + " / " + keyLabel("claw") + " 집게 / " + keyLabel("spray") + " 폐수", 20, 84);
+  ctx.fillText(keyLabel("order") + " 목표 / " + keyLabel("guard") + " 호위·자동 · " + ({auto:"자동",target:"목표 공격",guard:"본체 호위"}[(g.cleanerOrder || {}).mode || "auto"]), 20, 102);
   drawBar(20, 20, 260, 22, p.hp / p.maxHp, p.hp / p.maxHp > 0.3 ? "#4caf6a" : "#e05252", "내구도", Math.ceil(p.hp) + " / " + p.maxHp + (g.shield > 0 ? " + 보호막 " + Math.ceil(g.shield) : ""));
   if (g.shield > 0) {
     ctx.fillStyle = "rgba(90, 176, 255, 0.75)";
@@ -1809,14 +2008,14 @@ function drawHud() {
   const secs = t => Math.ceil(t) + "초";
   const ready = (cd, total) => (cd > 0 ? "대기 " + secs(cd) : "준비");
   const slots = [
-    ["J·좌클릭", "집게팔", g.held ? "잡는 중 · 클릭해 던지기" : "적 · 큐브 잡기", g.clawCooldown / (CONFIG.claw.cooldown * mm("claw", "cooldown")), g.held ? "#e8b931" : null],
-    ["K·우클릭", "오염 폐수", "누르고 있기 · " + Math.floor(g.tank) + "%", 0, g.beam ? "#8fa832" : null],
-    ["Q", "청소 로봇", "출동 " + cleanerCount() + " / " + c.max, g.ejectCooldown / (c.cooldown * mm("cleaner", "cooldown")), null],
-    ["R", "로봇 회수", "고철 " + carrying + "개 수거 중", 0, null],
-    ["E", "압축 지뢰", "고철 " + scrapCost(CONFIG.mine.cost, "mine") + " · 설치 " + g.mines.length + "/" + CONFIG.mine.max, g.mineCooldown / (CONFIG.mine.cooldown * mm("mine", "cooldown")), null],
-    ["F", "고철 압축", "고철 " + scrapCost(CONFIG.cube.cost, "compress") + " · 큐브 " + g.cubes.length + "/" + CONFIG.cube.max, g.cubeCooldown / (CONFIG.cube.cooldown * mm("compress", "cooldown")), null],
-    ["Shift", "청소 가속", g.boost > 0 ? "가속 중 " + secs(g.boost) : ready(g.boostCooldown), g.boost > 0 ? 0 : g.boostCooldown / (CONFIG.boost.cooldown * mm("boost", "cooldown")), g.boost > 0 ? "#5ff0c8" : null],
-    ["Space", "오버클럭", g.overclock > 0 ? "강화 " + secs(g.overclock) : g.recoil > 0 ? "반동 " + secs(g.recoil) : ready(g.overclockCooldown), g.overclock > 0 ? 0 : g.overclockCooldown / (CONFIG.overclock.cooldown * mm("overclock", "cooldown")), g.overclock > 0 ? "#ff9a3c" : g.recoil > 0 ? "#6b717c" : null]
+    [keyLabel("claw") + "·좌클릭", "집게팔", g.held ? "잡는 중 · 클릭해 던지기" : "적 · 큐브 잡기", g.clawCooldown / (CONFIG.claw.cooldown * mm("claw", "cooldown")), g.held ? "#e8b931" : null],
+    [keyLabel("spray") + "·우클릭", "오염 폐수", "누르고 있기 · " + Math.floor(g.tank) + "%", 0, g.beam ? "#8fa832" : null],
+    [keyLabel("cleaner"), "청소 로봇", "출동 " + cleanerCount() + " / " + c.max, g.ejectCooldown / (c.cooldown * mm("cleaner", "cooldown")), null],
+    [keyLabel("recall"), "로봇 회수", "고철 " + carrying + "개 수거 중", 0, null],
+    [keyLabel("mine"), "압축 지뢰", "고철 " + scrapCost(CONFIG.mine.cost, "mine") + " · 설치 " + g.mines.length + "/" + CONFIG.mine.max, g.mineCooldown / (CONFIG.mine.cooldown * mm("mine", "cooldown")), null],
+    [keyLabel("compress"), "고철 압축", "고철 " + scrapCost(CONFIG.cube.cost, "compress") + " · 큐브 " + g.cubes.length + "/" + CONFIG.cube.max, g.cubeCooldown / (CONFIG.cube.cooldown * mm("compress", "cooldown")), null],
+    [keyLabel("boost"), "청소 가속", g.boost > 0 ? "가속 중 " + secs(g.boost) : ready(g.boostCooldown), g.boost > 0 ? 0 : g.boostCooldown / (CONFIG.boost.cooldown * mm("boost", "cooldown")), g.boost > 0 ? "#5ff0c8" : null],
+    [keyLabel("overclock"), "오버클럭", g.overclock > 0 ? "강화 " + secs(g.overclock) : g.recoil > 0 ? "반동 " + secs(g.recoil) : ready(g.overclockCooldown), g.overclock > 0 ? 0 : g.overclockCooldown / (CONFIG.overclock.cooldown * mm("overclock", "cooldown")), g.overclock > 0 ? "#ff9a3c" : g.recoil > 0 ? "#6b717c" : null]
   ];
   slots.forEach((sl, i) => drawSlot(20 + i * 156, y, sl[0], sl[1], sl[2], sl[3], sl[4]));
 
@@ -1860,22 +2059,24 @@ function drawPrompt(text, y) {
   ctx.globalAlpha = 1;
 }
 
-const CONTROLS = [
-  ["WASD", "이동"],
-  ["마우스", "조준"],
-  ["T", "오토에임 켜기 · 끄기"],
-  ["G", "청소 로봇 목표 지정"],
-  ["H", "본체 호위 / 자동 전환"],
-  ["J·좌클릭", "집게팔 잡기 · 던지기"],
-  ["K·우클릭", "오염 폐수 (누르고 있기)"],
-  ["Q", "청소 로봇 사출"],
-  ["R", "청소 로봇 회수"],
-  ["E", "압축 지뢰 설치"],
-  ["F", "고철 압축 (큐브)"],
-  ["Shift", "청소 가속화"],
-  ["Space", "오버클럭"],
-  ["Esc", "일시정지"]
-];
+function controlsList() {
+  return [
+    [["up", "left", "down", "right"].map(a => keyName(settings.keys[a][0])).join(""), "이동"],
+    ["마우스", "조준"],
+    [keyLabel("autoAim"), "오토에임 켜기 · 끄기"],
+    [keyLabel("order"), "청소 로봇 목표 지정"],
+    [keyLabel("guard"), "본체 호위 / 자동 전환"],
+    [keyLabel("claw") + "·좌클릭", "집게팔 잡기 · 던지기"],
+    [keyLabel("spray") + "·우클릭", "오염 폐수 (누르고 있기)"],
+    [keyLabel("cleaner"), "청소 로봇 사출"],
+    [keyLabel("recall"), "청소 로봇 회수"],
+    [keyLabel("mine"), "압축 지뢰 설치"],
+    [keyLabel("compress"), "고철 압축 (큐브)"],
+    [keyLabel("boost"), "청소 가속화"],
+    [keyLabel("overclock"), "오버클럭"],
+    ["Esc/" + keyLabel("pause"), "일시정지"]
+  ];
+}
 
 function updateTitle(dt) {
   const s = titleScene;
@@ -1973,6 +2174,53 @@ function drawTitleButton(r, label, selected) {
   ctx.fillText((selected ? "▶  " : "    ") + label, r.x + 22, r.y + r.h / 2 + 1);
 }
 
+function drawVolumeButton(r, b, selected) {
+  drawTitleButton(r, b.label, selected);
+  const t = sliderRect(r);
+  const k = b.value / 100;
+  ctx.fillStyle = selected ? "rgba(23,26,32,0.35)" : "#2a2f38";
+  ctx.fillRect(t.x, t.y, t.w, t.h);
+  ctx.fillStyle = selected ? "#171a20" : "#e8b931";
+  ctx.fillRect(t.x, t.y, t.w * k, t.h);
+  ctx.strokeStyle = selected ? "#171a20" : "#5d646e";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(t.x, t.y, t.w, t.h);
+  ctx.fillStyle = selected ? "#171a20" : "#ffffff";
+  ctx.fillRect(t.x + t.w * k - 4, t.y - 5, 8, t.h + 10);
+  ctx.font = `bold 18px ${FONT}`;
+  ctx.textAlign = "right";
+  ctx.fillStyle = selected ? "#171a20" : "#d7dce3";
+  ctx.fillText(b.value > 0 ? b.value + "%" : "끔", r.x + r.w - 14, r.y + r.h / 2 + 1);
+}
+
+function drawKeyRow(i, b, selected) {
+  const r = titleButtonRect(i);
+  ctx.fillStyle = selected ? "rgba(232,185,49,0.16)" : "rgba(23,26,32,0.85)";
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = selected ? "#e8b931" : "#3a3f4a";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.font = `bold 17px ${FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = selected ? "#e8b931" : "#d7dce3";
+  ctx.fillText((selected ? "▶ " : "   ") + b.label, r.x + 14, r.y + r.h / 2 + 1);
+  for (const col of [0, 1]) {
+    const c = keyCellRect(i, col);
+    const on = selected && keyCol === col;
+    const wait = keyWait && keyWait.action === b.keyRow && keyWait.col === col;
+    ctx.fillStyle = wait ? "#ff9a3c" : on ? "#e8b931" : "#20242c";
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.strokeStyle = on || wait ? "#ffffff" : "#4a505c";
+    ctx.strokeRect(c.x, c.y, c.w, c.h);
+    ctx.textAlign = "center";
+    ctx.font = `bold 15px ${FONT}`;
+    const code = settings.keys[b.keyRow][col];
+    ctx.fillStyle = on || wait ? "#171a20" : code ? "#ffffff" : "#5d646e";
+    ctx.fillText(wait ? "키를 누르세요" : keyName(code, true), c.x + c.w / 2, c.y + c.h / 2 + 1);
+  }
+}
+
 function drawTitle() {
   const s = titleScene;
   ctx.fillStyle = "#13161b";
@@ -2006,6 +2254,10 @@ function drawTitle() {
   drawStripes(0, 14);
   drawStripes(H - 14, 14);
 
+  if (titleView === "keys") {
+    drawKeysView();
+    return;
+  }
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#e8b931";
@@ -2030,7 +2282,7 @@ function drawTitle() {
     ctx.textBaseline = "middle";
     ctx.fillText("누적 클리어 기록(" + clearCount() + "회)을 지울까요? 되돌릴 수 없어요.", 124, 372);
   }
-  titleButtonsFor(titleView).forEach((b, i) => drawTitleButton(titleButtonRect(i), b.label, i === titleIndex));
+  titleButtonsFor(titleView).forEach((b, i) => (b.slider ? drawVolumeButton : drawTitleButton)(titleButtonRect(i), b.slider ? b : b.label, i === titleIndex));
 
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
@@ -2048,6 +2300,30 @@ function drawTitle() {
   ctx.fillStyle = open ? "#7fd37f" : "#9aa3ad";
   ctx.font = `14px ${FONT}`;
   ctx.fillText(open ? "5구역 · 중앙 AI 열림" : "5구역 잠김 · " + clears + " / " + CONFIG.unlockZone5 + "회 클리어 후 열림", W - 24, H - 64);
+}
+
+function drawKeysView() {
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#e8b931";
+  ctx.font = `900 34px ${FONT}`;
+  ctx.fillText("키 변경", 120, 54);
+  ctx.font = `15px ${FONT}`;
+  ctx.fillStyle = "#9aa3ad";
+  ctx.fillText("기능마다 키를 2개까지 쓸 수 있어요. 마우스 좌클릭 · 우클릭과 Esc(일시정지)는 바꿀 수 없어요.", 120, 80);
+  ctx.font = `bold 13px ${FONT}`;
+  ctx.fillStyle = "#6b717c";
+  ctx.textAlign = "center";
+  ctx.fillText("1번 키", keyCellRect(0, 0).x + 69, 104);
+  ctx.fillText("2번 키", keyCellRect(0, 1).x + 69, 104);
+  titleButtonsFor("keys").forEach((b, i) => (b.keyRow ? drawKeyRow(i, b, i === titleIndex) : drawTitleButton(titleButtonRect(i), b.label, i === titleIndex)));
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `13px ${FONT}`;
+  ctx.fillStyle = keyWait ? "#ff9a3c" : "#6b717c";
+  ctx.fillText(keyWait ? "새 키를 누르세요 · Delete/Backspace 비우기 · Esc 취소" : "↑↓ 기능 고르기 · ←→ 1번/2번 키 · Enter나 클릭으로 바꾸기 · Delete 비우기 · Esc 돌아가기", 124, H - 40);
+  ctx.textAlign = "right";
+  ctx.fillText("v" + VERSION, W - 24, H - 40);
 }
 
 function drawGameOver() {

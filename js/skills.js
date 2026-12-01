@@ -190,7 +190,7 @@ function updateSkills(dt) {
       }
     }
   }
-  if (g.eDownAt !== null && keys.has("KeyE") && g.time - g.eDownAt >= CONFIG.mine.detonateHold) {
+  if (g.eDownAt !== null && keyHeld("mine") && g.time - g.eDownAt >= CONFIG.mine.detonateHold) {
     g.eDownAt = null;
     detonateAll();
   }

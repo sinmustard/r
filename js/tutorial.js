@@ -120,8 +120,8 @@ function drawGuideArt(kind) {
       if (img.complete && img.naturalWidth) ctx.drawImage(img, 780 + (i % 3) * 110, 330 + Math.floor(i / 3) * 110, 96, 96);
     });
   } else if (kind === "controls") {
-    CONTROLS.forEach(([key, desc], i) => {
-      const rows = Math.ceil(CONTROLS.length / 2);
+    controlsList().forEach(([key, desc], i) => {
+      const rows = Math.ceil(controlsList().length / 2);
       const col = i < rows ? 0 : 1;
       const y = 235 + (i % rows) * 40;
       const x = col === 0 ? 120 : 620;
@@ -174,7 +174,7 @@ function tutorialEnemy(type, x, y, opts) {
 const TUTORIAL_STEPS = [
   {
     title: "이동",
-    text: "WASD로 본체를 움직여 보세요. 마우스로 조준해요. T를 누르면 오토에임을 켤 수 있어요.",
+    text: () => controlsList()[0][0] + "로 본체를 움직여 보세요. 마우스로 조준해요. " + keyLabel("autoAim") + "를 누르면 오토에임을 켤 수 있어요.",
     setup: (g, t) => {
       t.moved = 0;
       t.last = { x: g.player.x, y: g.player.y };
@@ -188,7 +188,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "집게팔",
-    text: "J 또는 좌클릭으로 적을 잡고, 던질 방향을 조준한 뒤 다시 눌러 다른 적에게 던지세요.",
+    text: () => keyLabel("claw") + " 또는 좌클릭으로 적을 잡고, 던질 방향을 조준한 뒤 다시 눌러 다른 적에게 던지세요.",
     setup: g => {
       tutorialEnemy("tow", 860, 300, { passive: true });
       tutorialEnemy("tow", 1060, 420, { passive: true });
@@ -201,7 +201,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "오염 폐수",
-    text: "K 또는 우클릭을 누르고 있으면 폐수가 나가요. 탱크는 쉬면 다시 차요. 적 4기를 쓸어버리세요.",
+    text: () => keyLabel("spray") + " 또는 우클릭을 누르고 있으면 폐수가 나가요. 탱크는 쉬면 다시 차요. 적 4기를 쓸어버리세요.",
     setup: (g, t) => {
       t.left = [];
       for (let i = 0; i < 4; i++) t.left.push(tutorialEnemy("tow", 900 + (i % 2) * 60, 280 + i * 50, { passive: true }));
@@ -211,7 +211,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "청소 로봇",
-    text: "Q로 청소 로봇을 내보내면 고철을 주워요. R로 불러들이면 가져온 고철을 받아요.",
+    text: () => keyLabel("cleaner") + "로 청소 로봇을 내보내면 고철을 주워요. " + keyLabel("recall") + "로 불러들이면 가져온 고철을 받아요.",
     setup: g => {
       g.delivered = 0;
       for (const [x, y] of [[260, 160], [1020, 560], [1080, 140], [220, 560]]) dropScrap(x, y, 3);
@@ -222,7 +222,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "고철 압축",
-    text: "F로 고철 큐브를 만들고, 큐브를 J 또는 좌클릭으로 잡아 차단봇에게 던지세요.",
+    text: () => keyLabel("compress") + "로 고철 큐브를 만들고, 큐브를 " + keyLabel("claw") + " 또는 좌클릭으로 잡아 차단봇에게 던지세요.",
     setup: g => {
       g.scrap = Math.max(g.scrap, 12);
       g.cubeCooldown = 0;
@@ -231,12 +231,12 @@ const TUTORIAL_STEPS = [
     update: (g, t) => {
       if (g.cubes.some(c => c.thrown)) t.threw = true;
     },
-    progress: (g, t) => (t.threw ? "던짐!" : g.cubes.length ? "큐브를 잡아서 던지기" : "F로 큐브 만들기"),
+    progress: (g, t) => (t.threw ? "던짐!" : g.cubes.length ? "큐브를 잡아서 던지기" : keyLabel("compress") + "로 큐브 만들기"),
     done: (g, t) => t.threw && !g.cubes.some(c => c.thrown)
   },
   {
     title: "압축 지뢰",
-    text: "E로 지뢰를 깔아 두세요. 다가오는 적이 밟으면 터져요.",
+    text: () => keyLabel("mine") + "로 지뢰를 깔아 두세요. 다가오는 적이 밟으면 터져요.",
     setup: (g, t) => {
       g.scrap = Math.max(g.scrap, 12);
       g.mineCooldown = 0;
@@ -247,12 +247,12 @@ const TUTORIAL_STEPS = [
       t.mines = Math.max(t.mines, g.mines.length);
       if (!t.mines) for (const e of t.left) e.x = Math.max(e.x, 1000);
     },
-    progress: (g, t) => (t.mines ? t.left.filter(e => e.dead || e.hp <= 0).length + " / 2 처치" : "E로 지뢰 설치"),
+    progress: (g, t) => (t.mines ? t.left.filter(e => e.dead || e.hp <= 0).length + " / 2 처치" : keyLabel("mine") + "로 지뢰 설치"),
     done: (g, t) => t.left.every(e => e.dead || e.hp <= 0)
   },
   {
     title: "가속과 오버클럭",
-    text: "Shift로 청소 로봇을 빠르게 하고, Space로 오버클럭을 켜 보세요. 오버클럭이 끝나면 잠시 느려져요.",
+    text: () => keyLabel("boost") + "로 청소 로봇을 빠르게 하고, " + keyLabel("overclock") + "로 오버클럭을 켜 보세요. 오버클럭이 끝나면 잠시 느려져요.",
     setup: (g, t) => {
       g.boostCooldown = 0;
       g.overclockCooldown = 0;
@@ -263,7 +263,7 @@ const TUTORIAL_STEPS = [
       if (g.boost > 0) t.boost = true;
       if (g.overclock > 0) t.oc = true;
     },
-    progress: (g, t) => (t.boost ? "가속 ✓" : "Shift") + "  ·  " + (t.oc ? "오버클럭 ✓" : "Space"),
+    progress: (g, t) => (t.boost ? "가속 ✓" : keyLabel("boost")) + "  ·  " + (t.oc ? "오버클럭 ✓" : keyLabel("overclock")),
     done: (g, t) => t.boost && t.oc
   },
   {
@@ -375,5 +375,5 @@ function drawTutorial() {
   ctx.textAlign = "left";
   ctx.fillStyle = "#cfd6e0";
   ctx.font = `15px ${FONT}`;
-  ctx.fillText(s.text, x + 18, y + 76);
+  ctx.fillText(typeof s.text === "function" ? s.text() : s.text, x + 18, y + 76);
 }

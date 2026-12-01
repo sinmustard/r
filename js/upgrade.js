@@ -229,7 +229,7 @@ function describe() {
       '<p class="mi-text">' + moduleText(t.skill, t.type) + '</p><p class="mi-price">가격 고철 <strong>' + offerPrice(t) + "</strong>개" + (t.kind === "dev" ? " (지정 개발 · 기본가 " + basePrice(t.type) + "의 " + CONFIG.modules.devMul + "배)" : t.kind === "boss" ? " (보스 보상)" : t.discounted ? " (할인 · 기본가 " + basePrice(t.type) + ")" : " (기본가)") + "</p>" +
       (problem ? '<p class="mi-bad">' + problem + "</p>" : '<p class="mi-ok">장착할 수 있어요</p>');
   }
-  return '<div class="mi-head">' + cart.name + ' <span class="key">' + cart.key + "</span><small>장착 " + used + " / " + CONFIG.modules.slots + "</small></div>" + body;
+  return '<div class="mi-head">' + cart.name + ' <span class="key">' + cartKey(cart) + "</span><small>장착 " + used + " / " + CONFIG.modules.slots + "</small></div>" + body;
 }
 
 function renderUpgrade() {
@@ -264,7 +264,7 @@ function renderUpgrade() {
   }
   const board = '<div class="mt-board" style="' + box(MAINT_BOX.board) + '">' + CARTRIDGES.map(c => {
     const used = slotsOf(c.id).filter(Boolean).length;
-    return '<button type="button" class="mt-cart' + (c.id === maint.skill ? " cur" : "") + (c.id === targetSkill ? " target" : "") + '" data-skill="' + c.id + '" title="' + c.name + " (" + c.key + ')">' +
+    return '<button type="button" class="mt-cart' + (c.id === maint.skill ? " cur" : "") + (c.id === targetSkill ? " target" : "") + '" data-skill="' + c.id + '" title="' + c.name + " (" + cartKey(c) + ')">' +
       '<img src="assets/ui/skills/' + c.id + '.png" alt="' + c.name + '" draggable="false"><span class="mt-used">' + used + "/" + CONFIG.modules.slots + "</span></button>";
   }).join("") + "</div>";
   const slots = slotsOf(maint.skill);
