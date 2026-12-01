@@ -40,10 +40,12 @@ function compressScrap() {
   g.cubeCooldown = k.cooldown * mm("compress", "cooldown");
   burst(x, y, "#9aa3ad", 12, 160);
   addText(x, y - 30, "-" + cost + " 고철", "#cfd6e0");
+  sfx("press");
 }
 
 function cubeImpact(c) {
   const g = game;
+  sfx("impact");
   const k = CONFIG.cube;
   c.thrown = null;
   c.dead = true;
@@ -80,6 +82,7 @@ function placeMine() {
   g.mines.push({ x: at.x, y: at.y, r: k.radius, arm: k.armTime, blink: 0, dmg: k.damage * mm("mine", "damage"), radius: k.blastRadius * mm("mine", "range"), slow: modOn("mine", "slow") });
   g.mineCooldown = k.cooldown * mm("mine", "cooldown");
   addText(at.x, at.y - 24, "-" + cost + " 고철", "#cfd6e0");
+  sfx("place");
 }
 
 function explodeMine(m) {
@@ -104,6 +107,7 @@ function explodeMine(m) {
     }
   }
   g.rings.push({ x: m.x, y: m.y, r: 0, max: radius, life: 0.35, total: 0.35, color: "#ffb347" });
+  sfx("explode");
   burst(m.x, m.y, "#ffb347", 26, 300);
   burst(m.x, m.y, "#6b707a", 14, 160);
   g.shake = Math.min(10, g.shake + 6);
@@ -118,6 +122,7 @@ function startBoost() {
   g.boostCooldown = k.cooldown * mm("boost", "cooldown");
   for (const r of g.cleaners) burst(r.x, r.y, "#5ff0c8", 6, 100);
   addText(g.player.x, g.player.y - 50, "청소 가속!", "#5ff0c8");
+  sfx("power");
 }
 
 function startOverclock() {
@@ -130,6 +135,7 @@ function startOverclock() {
   g.overclockCooldown = k.cooldown * mm("overclock", "cooldown");
   burst(g.player.x, g.player.y, "#ff9a3c", 24, 240);
   addText(g.player.x, g.player.y - 50, "오버클럭!", "#ff9a3c");
+  sfx("power");
   g.shake = Math.min(8, g.shake + 3);
 }
 

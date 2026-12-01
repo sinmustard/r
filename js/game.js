@@ -227,7 +227,7 @@ function store(key, value) {
   return null;
 }
 
-const settings = Object.assign({ shake: true }, JSON.parse(store("factory-settings") || "{}"));
+const settings = Object.assign({ shake: true, sound: true }, JSON.parse(store("factory-settings") || "{}"));
 
 function saveSettings() {
   store("factory-settings", JSON.stringify(settings));
@@ -282,6 +282,7 @@ function setView(v) {
 function titleButtonsFor(view) {
   if (view === "settings") {
     return [
+      { label: "소리 · " + (settings.sound ? "켜짐" : "꺼짐"), action: () => { settings.sound = !settings.sound; saveSettings(); sfx("ui"); } },
       { label: "화면 흔들림 · " + (settings.shake ? "켜짐" : "꺼짐"), action: () => { settings.shake = !settings.shake; saveSettings(); } },
       { label: "전체 화면 · " + (document.fullscreenElement ? "켜짐" : "꺼짐"), action: toggleFullscreen },
       { label: "돌아가기", action: () => setView("menu") }
@@ -341,6 +342,7 @@ function titleClick() {
   const titleButtons = titleButtonsFor(titleView);
   for (let i = 0; i < titleButtons.length; i++) {
     if (inRect(titleButtonRect(i), mouse.x, mouse.y)) {
+      sfx("ui");
       titleButtons[i].action();
       return;
     }
@@ -356,7 +358,10 @@ function titleKey(code) {
   const n = titleButtons.length;
   if (code === "KeyW" || code === "ArrowUp") titleIndex = (titleIndex + n - 1) % n;
   if (code === "KeyS" || code === "ArrowDown") titleIndex = (titleIndex + 1) % n;
-  if (code === "Space" || code === "Enter") titleButtons[titleIndex].action();
+  if (code === "Space" || code === "Enter") {
+    sfx("ui");
+    titleButtons[titleIndex].action();
+  }
 }
 
 window.addEventListener("keydown", e => {
@@ -539,6 +544,7 @@ function ejectCleaner() {
   });
   g.ejectCooldown = c.cooldown * mm("cleaner", "cooldown");
   burst(door.x, door.y, "#e8b931", 6, 120);
+  sfx("launch");
 }
 
 function useClaw() {
@@ -565,6 +571,7 @@ function useClaw() {
   target.craneOrigin = { x: target.x, y: target.y };
   target.stun = 0;
   g.held = target;
+  sfx("grab");
   g.clawCooldown = 0;
 }
 
@@ -625,6 +632,7 @@ function clawImpact(e) {
   burst(e.x, e.y, "#cfd6e0", 18, 220);
   burst(e.x, e.y, "#e8b931", 8, 160);
   g.shake = Math.min(8, g.shake + 3);
+  sfx("impact");
   if (e.onImpact) e.onImpact(e);
 }
 
@@ -647,6 +655,7 @@ function updateClaw(dt) {
         g.held = null;
         g.clawCooldown = k.cooldown * mm("claw", "cooldown");
         burst(e.x, e.y, "#e8b931", 6, 140);
+        sfx("throw");
       }
     }
     if (action.elapsed >= k.throwAnimTime) g.clawThrow = null;
@@ -721,6 +730,7 @@ function hitTarget(t, dmg) {
   t.hp -= dmg;
   t.flash = 0.12;
   if (t === g.player) {
+    sfx("hurt");
     g.shake = Math.min(8, g.shake + 4);
     burst(t.x, t.y, "#ffb347", 6, 140);
   } else if (t.kind === "cube") {
@@ -772,6 +782,8 @@ function update(dt) {
   if (g.player.hp <= 0) {
     g.player.hp = 0;
     g.beam = null;
+    sfxLoop("spray", false);
+    sfx("lose");
     state = "over";
     overAt = performance.now();
   }
@@ -813,6 +825,7 @@ function updateSludge(dt) {
   const p = g.player;
   if (g.tankLocked && !mouse.spray) g.tankLocked = false;
   const firing = mouse.spray && !g.tankLocked && g.tank > 0;
+  sfxLoop("spray", firing && state === "play");
   if (!firing) {
     g.beam = null;
     if (g.refillWait > 0) g.refillWait -= dt;
@@ -885,6 +898,7 @@ function updateCleaners(dt) {
         g.delivered = (g.delivered || 0) + r.carry;
         if (r.carry > 0) {
           g.scrap += r.carry;
+          sfx("pick");
           g.scrapPulse = 0.4;
           addText(p.x, p.y - 50, "+" + r.carry + " 고철", "#cfd6e0");
         }
@@ -1020,6 +1034,7 @@ function updateScraps(dt) {
     if (dist(s, p) < p.r) {
       s.dead = true;
       g.scrap++;
+      sfx("pick");
       g.scrapPulse = 0.4;
     }
   }
@@ -1951,6 +1966,7 @@ function frame(now) {
   last = now;
   if (state === "play") update(dt);
   else if (state === "title") updateTitle(dt);
+  if (state !== "play") sfxLoop("spray", false);
   draw();
   requestAnimationFrame(frame);
 }

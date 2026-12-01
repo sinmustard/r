@@ -601,6 +601,7 @@ function pickPattern(b, def) {
 }
 
 function phaseShift(b, def) {
+  sfx("alarm");
   showBanner(b.name + " · " + (b.phase + 1) + "페이즈");
   burst(b.x, b.y, "#ff4b4b", 30, 260);
   game.shake = Math.min(12, game.shake + 8);

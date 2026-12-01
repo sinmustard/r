@@ -1,0 +1,149 @@
+const SFX = {
+  ctx: null,
+  master: null,
+  noise: null,
+  last: {},
+  loops: {}
+};
+
+const SFX_GAP = { pick: 0.05, hurt: 0.12, impact: 0.06, hit: 0.08, explode: 0.05, ui: 0.03 };
+
+function soundOn() {
+  return typeof settings === "undefined" || settings.sound !== false;
+}
+
+function sfxInit() {
+  if (SFX.ctx) {
+    if (SFX.ctx.state === "suspended") SFX.ctx.resume().catch(() => {});
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  SFX.ctx = new AC();
+  SFX.master = SFX.ctx.createGain();
+  SFX.master.gain.value = CONFIG.sound.volume;
+  SFX.master.connect(SFX.ctx.destination);
+  const len = SFX.ctx.sampleRate;
+  SFX.noise = SFX.ctx.createBuffer(1, len, SFX.ctx.sampleRate);
+  const data = SFX.noise.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+}
+
+function tone(type, from, to, dur, vol, delay = 0) {
+  const c = SFX.ctx;
+  const t = c.currentTime + delay;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g);
+  g.connect(SFX.master);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function noise(dur, vol, freq, q = 1, delay = 0, kind = "lowpass") {
+  const c = SFX.ctx;
+  const t = c.currentTime + delay;
+  const s = c.createBufferSource();
+  s.buffer = SFX.noise;
+  const f = c.createBiquadFilter();
+  f.type = kind;
+  f.frequency.setValueAtTime(freq, t);
+  f.Q.value = q;
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f);
+  f.connect(g);
+  g.connect(SFX.master);
+  s.start(t, Math.random() * 0.5);
+  s.stop(t + dur + 0.02);
+}
+
+const SFX_LIB = {
+  ui: () => tone("square", 660, 880, 0.06, 0.08),
+  buy: () => {
+    tone("square", 520, 520, 0.07, 0.08);
+    tone("square", 780, 780, 0.1, 0.08, 0.07);
+  },
+  grab: () => {
+    tone("square", 180, 90, 0.08, 0.12);
+    noise(0.05, 0.12, 2500, 2, 0, "bandpass");
+  },
+  throw: () => noise(0.22, 0.18, 900, 0.7, 0, "bandpass"),
+  impact: () => {
+    tone("sine", 140, 45, 0.18, 0.35);
+    noise(0.12, 0.25, 700);
+  },
+  hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
+  hurt: () => {
+    tone("sawtooth", 220, 90, 0.16, 0.15);
+    noise(0.1, 0.12, 1200);
+  },
+  explode: () => {
+    tone("sine", 110, 30, 0.45, 0.45);
+    noise(0.5, 0.45, 900);
+  },
+  launch: () => tone("triangle", 300, 700, 0.1, 0.12),
+  place: () => {
+    tone("square", 260, 260, 0.04, 0.08);
+    tone("square", 390, 390, 0.05, 0.08, 0.05);
+  },
+  press: () => {
+    noise(0.12, 0.22, 500);
+    tone("square", 120, 70, 0.12, 0.12);
+  },
+  pick: () => tone("triangle", 900 + Math.random() * 200, 1300, 0.05, 0.06),
+  power: () => {
+    tone("sawtooth", 200, 800, 0.35, 0.1);
+    tone("square", 400, 1200, 0.35, 0.05);
+  },
+  alarm: () => {
+    for (let i = 0; i < 3; i++) tone("square", 440, 330, 0.14, 0.1, i * 0.18);
+  },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone("square", f, f, 0.16, 0.1, i * 0.13)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => tone("triangle", f, f * 0.98, 0.25, 0.14, i * 0.18))
+};
+
+function sfx(name) {
+  if (!SFX.ctx || !soundOn() || SFX.ctx.state !== "running") return;
+  const now = SFX.ctx.currentTime;
+  if (now - (SFX.last[name] || -1) < (SFX_GAP[name] || 0)) return;
+  SFX.last[name] = now;
+  SFX_LIB[name]();
+}
+
+function sfxLoop(name, on) {
+  const cur = SFX.loops[name];
+  if (!on || !SFX.ctx || !soundOn() || SFX.ctx.state !== "running") {
+    if (cur) {
+      cur.g.gain.setTargetAtTime(0, SFX.ctx.currentTime, 0.05);
+      cur.s.stop(SFX.ctx.currentTime + 0.3);
+      SFX.loops[name] = null;
+    }
+    return;
+  }
+  if (cur) return;
+  const c = SFX.ctx;
+  const s = c.createBufferSource();
+  s.buffer = SFX.noise;
+  s.loop = true;
+  const f = c.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.value = 650;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0, c.currentTime);
+  g.gain.setTargetAtTime(0.16, c.currentTime, 0.05);
+  s.connect(f);
+  f.connect(g);
+  g.connect(SFX.master);
+  s.start();
+  SFX.loops[name] = { s, g };
+}
+
+window.addEventListener("keydown", sfxInit);
+window.addEventListener("pointerdown", sfxInit);

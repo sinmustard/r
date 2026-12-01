@@ -160,6 +160,7 @@ function buyOffer(offer, slot) {
   const at = slot !== undefined ? slot : slots.findIndex(m => !m);
   const price = offerPrice(offer);
   game.scrap -= price;
+  sfx("buy");
   slots[at] = { type: offer.type, paid: price };
   maint.bought = true;
   maint.sel = null;

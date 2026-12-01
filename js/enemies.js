@@ -463,6 +463,7 @@ function explodeReactor(e) {
   const c = CONFIG.enemyAi.reactor;
   if (e.blown) return;
   e.blown = true;
+  sfx("explode");
   for (const o of g.enemies) {
     if (o === e || o.dead) continue;
     if (dist(o, e) <= c.radius + o.r) damageEnemy(o, c.enemyDamage);

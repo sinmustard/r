@@ -168,6 +168,7 @@ function pickRoute(i) {
   if (!t) return;
   const node = routeSelectable[i];
   if (!node) return;
+  sfx("ui");
   game.routeMap.currentRow = node.row;
   game.routeMap.visited.push(node.id);
   routeEl.hidden = true;
@@ -205,6 +206,7 @@ function startBattle(t) {
     b.queue = [];
     g.boss = b;
     showBanner("보스 등장 · " + info.name);
+    sfx("alarm");
   } else if (t === "miniboss") {
     g.toSpawn = 0;
     const pool = ENEMY_POOLS[Math.min(5, g.zone)];
@@ -241,6 +243,8 @@ function finishBattle() {
     g.node = null;
     g.won = true;
     addClear();
+    sfxLoop("spray", false);
+    sfx("win");
     state = "over";
     overAt = performance.now();
     return;
