@@ -52,7 +52,7 @@ function basePrice(type) {
 
 function offerPrice(offer) {
   const m = CONFIG.modules;
-  if (offer.kind === "boss") return m.bossCost;
+  if (offer.kind === "boss") return 0;
   return Math.max(1, Math.round(basePrice(offer.type) * (offer.kind === "dev" ? m.devMul : offer.discounted ? m.recMul : 1)));
 }
 
@@ -86,10 +86,11 @@ function offerProblem(offer, slot) {
   return "";
 }
 
-function makeRecs(kind = "rec") {
+function makeRecs(kind = "rec", specialOnly = false) {
   const pool = [];
   for (const c of CARTRIDGES) {
     for (const type of Object.keys(c.mods)) {
+      if (specialOnly && type !== "special") continue;
       if (type === "special" && !game.specialUnlocked) continue;
       if (!hasType(c.id, type)) pool.push({ kind, skill: c.id, type });
     }
@@ -128,9 +129,10 @@ function openUpgrade(mode = "shop") {
   mouse.spray = false;
   game.beam = null;
   maint.mode = mode;
+  maint.rewardStage = mode === "boss" ? "special" : null;
   maint.tab = "rec";
   maint.page = 0;
-  maint.recs = makeRecs(mode === "boss" ? "boss" : "rec");
+  maint.recs = makeRecs(mode === "boss" ? "boss" : "rec", mode === "boss");
   maint.bought = false;
   maint.sel = null;
   maint.hover = null;
@@ -145,7 +147,29 @@ function openUpgrade(mode = "shop") {
 
 function closeUpgrade() {
   endDrag();
+  if (maint.mode === "boss" && maint.rewardStage === "special") {
+    maint.rewardStage = "extra";
+    maint.recs = makeRecs("boss");
+    maint.bought = false;
+    maint.sel = maint.hover = null;
+    maint.page = 0;
+    maint.notice = "추가 무료 모듈을 하나 선택하세요";
+    if (maint.recs.length) maint.skill = maint.recs[0].skill;
+    renderUpgrade();
+    upgradeEl.scrollTop = 0;
+    return;
+  }
   upgradeEl.hidden = true;
+  if (game.pendingFinalReward) {
+    game.pendingFinalReward = false;
+    game.won = true;
+    addClear();
+    sfxLoop("spray", false);
+    sfx("win");
+    state = "over";
+    overAt = performance.now();
+    return;
+  }
   openRoute();
 }
 
@@ -166,7 +190,7 @@ function buyOffer(offer, slot) {
   maint.sel = null;
   maint.skill = offer.skill;
   maint.hover = { kind: "slot", skill: offer.skill, slot: at };
-  maint.notice = moduleName(offer.skill, offer.type) + " 장착 완료 · 이제 출발하세요";
+  maint.notice = moduleName(offer.skill, offer.type) + " 장착 완료 · 아래 버튼으로 계속하세요";
   renderUpgrade();
   return true;
 }
@@ -284,14 +308,14 @@ function renderUpgrade() {
     '<div class="mt-title" style="' + box(MAINT_BOX.title) + '"><b>' + (maint.mode === "boss" ? "보스 보상" : "모듈 정비") + "</b>" + '<em class="mt-notice">' + maint.notice + '</em><span>고철 <strong>' + g.scrap + "</strong>개</span></div>" +
     '<div class="mt-tabs" style="' + box(MAINT_BOX.tabs) + '">' +
     (maint.mode === "boss"
-      ? '<span class="mt-tab on">보스 격파 보상 · 하나를 골라 장착하세요</span>'
+      ? '<span class="mt-tab on">' + (maint.rewardStage === "special" ? "1/2 · 무료 전용 모듈 선택" : "2/2 · 추가 무료 모듈 선택") + '</span>'
       : '<button type="button" class="mt-tab' + (maint.tab === "rec" ? " on" : "") + '" data-tab="rec">무작위 모듈 · 1개 할인</button>' +
         '<button type="button" class="mt-tab' + (maint.tab === "dev" ? " on" : "") + '" data-tab="dev">지정 개발 · 가격 ' + CONFIG.modules.devMul + "배</button>") +
     "</div>" +
     cardsHtml + board + slotsHtml +
     '<div class="mt-info" style="' + box(MAINT_BOX.info) + '">' + describe() + "</div>" +
     '<button type="button" class="mt-recycle' + (dragSlot ? " armed" : "") + '" data-recycle="1" style="' + box(MAINT_BOX.recycle) + '">' + recycleText + "</button>" +
-    '<button type="button" class="mt-go" data-go="1" style="' + box(MAINT_BOX.go) + '">' + (maint.bought ? "출발 (Enter)" : maint.mode === "boss" ? "보상 건너뛰기 (Enter)" : "그냥 출발 (Enter)") + "</button>" +
+    '<button type="button" class="mt-go" data-go="1" style="' + box(MAINT_BOX.go) + '">' + (maint.bought ? (maint.mode === "boss" && maint.rewardStage === "special" ? "추가 보상으로 (Enter)" : "출발 (Enter)") : maint.mode === "boss" ? (maint.rewardStage === "special" ? "전용 보상 건너뛰고 추가 선택 (Enter)" : "추가 보상 건너뛰기 (Enter)") : "그냥 출발 (Enter)") + "</button>" +
     "</div>";
   if (maint.drag) upgradeEl.appendChild(maint.drag.ghost);
 }

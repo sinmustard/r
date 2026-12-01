@@ -241,12 +241,9 @@ function finishBattle() {
   }
   if (g.node === "boss" && g.zone >= g.lastZone) {
     g.node = null;
-    g.won = true;
-    addClear();
-    sfxLoop("spray", false);
-    sfx("win");
-    state = "over";
-    overAt = performance.now();
+    g.pendingFinalReward = true;
+    g.specialUnlocked = true;
+    openUpgrade("boss");
     return;
   }
   const boss = g.node === "boss";
