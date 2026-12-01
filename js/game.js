@@ -1983,7 +1983,7 @@ Promise.all([
   loadSprite("legLeft", "assets/mech-leg-left.png"),
   loadSprite("legRight", "assets/mech-leg-right.png"),
   ...CONFIG.bosses.map(b => loadSprite("boss-" + b.sprite, "assets/bosses/game/" + b.sprite + ".png"))
-]).then(() => {
+]).then(() => window.GAME_SCRIPTS_READY).then(() => {
   for (const b of CONFIG.bosses) {
     const sets = [["move-", "move/"], ["move2-", "move2/"], ["trans-", "transition/"]];
     if (b.phase3) sets.push(["move3-", "move3/"], ["trans3-", "transition3/"]);
