@@ -563,7 +563,7 @@ function clawTarget() {
   let target = null;
   let best = Infinity;
   for (const e of g.enemies.concat(g.cubes)) {
-    if (e.dead || e.thrown || e.held || e.hot > 0 || e.type === "boss" || e.type === "clone" || dist(e, p) > reach) continue;
+    if (e.dead || e.thrown || e.held || e.hot > 0 || isBossLike(e) || dist(e, p) > reach) continue;
     const d = dist(e, p);
     const angle = Math.atan2(e.y - p.y, e.x - p.x) - p.aim;
     if (Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > k.halfAngle) continue;
@@ -694,7 +694,7 @@ function cleanerCount() {
 }
 
 function isBossLike(e) {
-  return e.type === "boss" || e.type === "clone";
+  return e.type === "boss" || e.type === "clone" || e.miniboss === true;
 }
 
 function hitTarget(t, dmg) {

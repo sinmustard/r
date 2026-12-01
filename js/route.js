@@ -209,6 +209,7 @@ function startBattle(t) {
     g.toSpawn = 0;
     const pool = ENEMY_POOLS[Math.min(5, g.zone)];
     const enemy = spawnEnemy(pool[0]);
+    enemy.miniboss = true;
     enemy.hp *= 4;
     enemy.maxHp = enemy.hp;
     enemy.r *= 1.5;
