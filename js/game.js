@@ -533,6 +533,7 @@ function useClaw() {
   const p = g.player;
   if (g.held) {
     const e = g.held;
+    if (e.pull > 0) return;
     const a = Math.hypot(mouse.x - e.x, mouse.y - e.y) > 30 ? Math.atan2(mouse.y - e.y, mouse.x - e.x) : p.aim;
     e.held = false;
     e.pull = 0;
@@ -552,7 +553,8 @@ function useClaw() {
   target.held = true;
   if (target.ai) target.ai = "move";
   target.windup = 0;
-  target.pull = k.pullTime;
+  target.pull = k.extendTime + k.pullTime;
+  target.craneOrigin = { x: target.x, y: target.y };
   target.stun = 0;
   g.held = target;
   g.clawCooldown = 0;
@@ -626,8 +628,14 @@ function updateClaw(dt) {
   if (e) {
     const hold = mechPoint(g.player, MECH.claw[0], MECH.claw[1]);
     if (e.pull > 0) {
-      e.pull -= dt;
-      moveToward(e, hold.x, hold.y, Math.max(dist(e, hold) / Math.max(e.pull, dt), 600) * dt);
+      e.pull = Math.max(0, e.pull - dt);
+      const elapsed = k.extendTime + k.pullTime - e.pull;
+      if (elapsed >= k.extendTime) {
+        const u = Math.min(1, (elapsed - k.extendTime) / k.pullTime);
+        const ease = u * u * (3 - 2 * u);
+        e.x = e.craneOrigin.x + (hold.x - e.craneOrigin.x) * ease;
+        e.y = e.craneOrigin.y + (hold.y - e.craneOrigin.y) * ease;
+      }
     } else {
       e.x = hold.x;
       e.y = hold.y;
@@ -1411,22 +1419,53 @@ function drawClaw() {
   for (const t of g.enemies.concat(g.cubes)) if (t.thrown) drawHeld(t);
   const e = g.held;
   if (e) {
-    const sh = mechPoint(g.player, MECH.clawShoulder[0], MECH.clawShoulder[1]);
-    ctx.strokeStyle = "#1e1c21";
-    ctx.lineWidth = 6;
+    const p = g.player;
+    const sh = mechPoint(p, MECH.clawShoulder[0], MECH.clawShoulder[1]);
+    const rest = mechPoint(p, MECH.claw[0], MECH.claw[1]);
+    const elapsed = CONFIG.claw.extendTime + CONFIG.claw.pullTime - e.pull;
+    const extending = e.pull > CONFIG.claw.pullTime;
+    const u = extending ? Math.max(0, Math.min(1, elapsed / CONFIG.claw.extendTime)) : 1;
+    const ease = u * u * (3 - 2 * u);
+    const tip = extending ? { x: rest.x + (e.x - rest.x) * ease, y: rest.y + (e.y - rest.y) * ease } : e;
+    const dx = tip.x - sh.x;
+    const dy = tip.y - sh.y;
+    const distance = Math.hypot(dx, dy);
+    const bend = Math.max(10, 35 - distance * 0.1);
+    const elbow = { x: (sh.x + tip.x) / 2 - Math.sin(p.aim) * bend, y: (sh.y + tip.y) / 2 + Math.cos(p.aim) * bend };
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(sh.x, sh.y);
-    ctx.lineTo(e.x, e.y);
+    ctx.lineTo(elbow.x, elbow.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.strokeStyle = "#24282c";
+    ctx.lineWidth = 12;
     ctx.stroke();
-    ctx.strokeStyle = "#e8b931";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#c79935";
+    ctx.lineWidth = 7;
     ctx.stroke();
+    ctx.fillStyle = "#707b83";
+    for (const joint of [sh, elbow]) {
+      ctx.beginPath();
+      ctx.arc(joint.x, joint.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     drawHeld(e);
-    ctx.strokeStyle = "#e8b931";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, e.r + 5, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.translate(tip.x, tip.y);
+    ctx.rotate(Math.atan2(dy, dx));
+    const radius = e.r + 5;
+    const opening = extending ? 0.9 : 0.25;
+    ctx.strokeStyle = "#edc556";
+    ctx.lineWidth = 5;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-radius, side * 4);
+      ctx.lineTo(-radius * 0.25, side * radius);
+      ctx.lineTo(radius * 0.6, side * radius * opening);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   if (state === "play" && !e && g.clawCooldown <= 0) {
     const p = g.player;
