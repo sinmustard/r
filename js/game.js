@@ -746,9 +746,10 @@ function hitTarget(t, dmg) {
   }
 }
 
-function damageEnemy(e, amount) {
+function damageEnemy(e, amount, source = "") {
   if (e.transition) return;
   amount *= enemyDamageMul(e);
+  if (e.miniboss && source === "cleaner") amount *= CONFIG.miniboss.cleanerDamageMul;
   e.hp -= amount * (e.vulnerable > 0 ? CONFIG.boss.vulnerableMul : 1);
   e.flash = 0.08;
 }
@@ -918,7 +919,7 @@ function updateCleaners(dt) {
         r.angle = Math.atan2(enemy.y - r.y, enemy.x - r.x);
         if (dist(r, enemy) <= enemy.r + r.r + reach) {
           if (r.attackTimer <= 0 && cleanerCanHit(enemy)) {
-            damageEnemy(enemy, damage);
+            damageEnemy(enemy, damage, "cleaner");
             r.attackTimer = interval;
             r.bump = 0.12;
             burst(enemy.x, enemy.y, "#e8f0f2", 3, 90);

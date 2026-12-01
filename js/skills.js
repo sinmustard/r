@@ -428,7 +428,7 @@ function updateCleanerSpecials(dt, dmgMul) {
     const range = (r.r + r.reach) * f.spinRangeMul;
     const near = g.enemies.filter(e => cleanerCanHit(e) && !e.held && !e.thrown && dist(e, r) <= range + e.r);
     if (near.length < 2) continue;
-    for (const e of near) damageEnemy(e, r.dmg * dmgMul);
+    for (const e of near) damageEnemy(e, r.dmg * dmgMul, "cleaner");
     r.spinTimer = f.spinInterval;
     r.spinFx = 0.25;
     burst(r.x, r.y, "#e8b931", 8, 160);
