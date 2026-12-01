@@ -2174,21 +2174,162 @@ function drawTitleButton(r, label, selected) {
   ctx.fillText((selected ? "▶  " : "    ") + label, r.x + 22, r.y + r.h / 2 + 1);
 }
 
+const TRASH_BITS = [
+  { at: 0.08, kind: "can", c: "#9aa3ad" },
+  { at: 0.22, kind: "paper", c: "#e6e1d3" },
+  { at: 0.37, kind: "bottle", c: "#5fbf7a" },
+  { at: 0.52, kind: "bolt", c: "#c0c6cf" },
+  { at: 0.66, kind: "can", c: "#c0392b" },
+  { at: 0.8, kind: "paper", c: "#d9cfa8" },
+  { at: 0.93, kind: "bottle", c: "#6fa8dc" }
+];
+
+function drawTrashBit(kind, x, y, a, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = "#1e1c21";
+  ctx.lineWidth = 1;
+  if (kind === "can") {
+    ctx.fillRect(-4, -2.5, 8, 5);
+    ctx.strokeRect(-4, -2.5, 8, 5);
+    ctx.fillStyle = "#e6e8ec";
+    ctx.fillRect(-1.5, -2.5, 3, 5);
+  } else if (kind === "bottle") {
+    ctx.fillRect(-4, -2, 6, 4);
+    ctx.fillRect(2, -1, 3, 2);
+    ctx.strokeRect(-4, -2, 6, 4);
+  } else if (kind === "paper") {
+    ctx.beginPath();
+    ctx.moveTo(-3, -3);
+    ctx.lineTo(2, -3.5);
+    ctx.lineTo(3.5, 0);
+    ctx.lineTo(1, 3);
+    ctx.lineTo(-3.5, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) ctx.lineTo(Math.cos(i * Math.PI / 3) * 3, Math.sin(i * Math.PI / 3) * 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawTrashCan(x, y, open) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 12, 10, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#5d646e";
+  ctx.strokeStyle = "#1e1c21";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-8, -6);
+  ctx.lineTo(8, -6);
+  ctx.lineTo(6, 12);
+  ctx.lineTo(-6, 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "#3a3f4a";
+  ctx.lineWidth = 1.5;
+  for (const lx of [-3, 0, 3]) {
+    ctx.beginPath();
+    ctx.moveTo(lx, -3);
+    ctx.lineTo(lx * 0.8, 10);
+    ctx.stroke();
+  }
+  if (open > 0.05) {
+    ctx.fillStyle = "#8fa832";
+    ctx.fillRect(-7, -8, 14, 3);
+    ctx.fillStyle = "#c0392b";
+    ctx.fillRect(-4, -10, 4, 3);
+    ctx.fillStyle = "#e6e1d3";
+    ctx.fillRect(1, -9, 4, 2);
+  }
+  ctx.save();
+  ctx.translate(-9, -6);
+  ctx.rotate(-open * 0.7);
+  ctx.fillStyle = "#7a8290";
+  ctx.strokeStyle = "#1e1c21";
+  ctx.lineWidth = 2;
+  ctx.fillRect(0, -4, 18, 4);
+  ctx.strokeRect(0, -4, 18, 4);
+  ctx.fillRect(7, -7, 4, 3);
+  ctx.restore();
+  if (open > 0.6) {
+    const t = performance.now() / 400;
+    ctx.strokeStyle = "rgba(143,168,50,0.8)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      for (let k = 0; k <= 6; k++) ctx.lineTo(-3 + i * 6 + Math.sin(t + k + i * 2) * 2, -14 - k * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawVolumeButton(r, b, selected) {
   drawTitleButton(r, b.label, selected);
   const t = sliderRect(r);
   const k = b.value / 100;
-  ctx.fillStyle = selected ? "rgba(23,26,32,0.35)" : "#2a2f38";
-  ctx.fillRect(t.x, t.y, t.w, t.h);
-  ctx.fillStyle = selected ? "#171a20" : "#e8b931";
-  ctx.fillRect(t.x, t.y, t.w * k, t.h);
-  ctx.strokeStyle = selected ? "#171a20" : "#5d646e";
+  const now = performance.now() / 1000;
+  const fill = t.w * k;
+  ctx.save();
+  ctx.fillStyle = "#2b231c";
+  ctx.strokeStyle = "#140f0b";
   ctx.lineWidth = 2;
-  ctx.strokeRect(t.x, t.y, t.w, t.h);
-  ctx.fillStyle = selected ? "#171a20" : "#ffffff";
-  ctx.fillRect(t.x + t.w * k - 4, t.y - 5, 8, t.h + 10);
+  ctx.fillRect(t.x - 4, t.y - 3, t.w + 8, t.h + 6);
+  ctx.strokeRect(t.x - 4, t.y - 3, t.w + 8, t.h + 6);
+  ctx.fillStyle = "#6b4a2b";
+  for (const px of [t.x - 4, t.x + t.w + 4]) {
+    ctx.fillRect(px - 3, t.y - 5, 6, t.h + 10);
+    ctx.strokeRect(px - 3, t.y - 5, 6, t.h + 10);
+  }
+  ctx.beginPath();
+  ctx.rect(t.x, t.y, t.w, t.h);
+  ctx.clip();
+  ctx.fillStyle = "#17130f";
+  ctx.fillRect(t.x, t.y, t.w, t.h);
+  if (fill > 0) {
+    const g = ctx.createLinearGradient(0, t.y, 0, t.y + t.h);
+    g.addColorStop(0, "#8fa832");
+    g.addColorStop(1, "#4f5f1d");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(t.x, t.y + t.h);
+    for (let x = 0; x <= fill; x += 4) ctx.lineTo(t.x + x, t.y + 2.5 + Math.sin(now * 4 + x * 0.15) * 1.2);
+    ctx.lineTo(t.x + fill, t.y + t.h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(220,240,160,0.55)";
+    for (let i = 0; i < 6; i++) {
+      const bx = ((i * 37 + now * 18) % t.w);
+      if (bx > fill) continue;
+      const by = t.y + t.h - ((now * 9 + i * 5) % t.h);
+      ctx.beginPath();
+      ctx.arc(t.x + bx, by, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const bit of TRASH_BITS) {
+      const bx = bit.at * t.w;
+      if (bx > fill - 4) continue;
+      drawTrashBit(bit.kind, t.x + bx, t.y + t.h / 2 + Math.sin(now * 2 + bit.at * 9), Math.sin(now * 1.3 + bit.at * 7) * 0.5, bit.c);
+    }
+  }
+  ctx.restore();
+  drawTrashCan(t.x + fill, t.y + t.h / 2 - 2, k);
   ctx.font = `bold 18px ${FONT}`;
   ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
   ctx.fillStyle = selected ? "#171a20" : "#d7dce3";
   ctx.fillText(b.value > 0 ? b.value + "%" : "끔", r.x + r.w - 14, r.y + r.h / 2 + 1);
 }
