@@ -86,6 +86,7 @@ function updateHazards(dt) {
   const playerDot = new Map();
   const cleanerDot = new Map();
   for (const h of g.hazards) {
+    if (h.dead) continue;
     const o = h.owner;
     if (o && !h.started && (o.dead || o.hp <= 0 || o.held || o.thrown || o.stun > 0)) {
       h.dead = true;
@@ -100,6 +101,7 @@ function updateHazards(dt) {
       h.started = true;
       if (h.onStart) h.onStart(h);
     }
+    if (h.dead) continue;
     const mul = hazardMul(h);
     if (live && hazardHits(h, p)) {
       if (h.damage && !h.hit) {
@@ -903,17 +905,21 @@ function updateBoss(dt) {
   syncBossParts();
   b.vulnerable = Math.max(0, (b.vulnerable || 0) - dt);
   b.armorOpen = Math.max(0, (b.armorOpen || 0) - dt);
+  b.stagger = Math.max(0, (b.stagger || 0) - dt);
   b.contactCd = (b.contactCd || 0) - dt;
-  if (dist(b, p) < b.r + p.r && b.contactCd <= 0) {
+  if (!b.stagger && dist(b, p) < b.r + p.r && b.contactCd <= 0) {
     b.contactCd = 0.8;
     hitTarget(p, CONFIG.boss.contactDamage);
   }
   updateHazards(dt);
   updateShots(dt);
   updateClones(dt);
-  if (b.y < CONFIG.boss.enterY) {
-    b.y += 140 * dt;
-    return;
+  if (!b.entered) {
+    if (b.y < CONFIG.boss.enterY) {
+      b.y += 140 * dt;
+      return;
+    }
+    b.entered = true;
   }
   if (!b.started) {
     b.started = true;
@@ -927,6 +933,8 @@ function updateBoss(dt) {
     b.queue = [];
     b.idle = 1.2;
     b.windup = 0;
+    b.busy = false;
+    b.stagger = 0;
     const trKey = b.phase === 1 ? "trans-" : b.phase === 2 ? "trans3-" : "";
     if (trKey && SPRITES[trKey + b.kind]) {
       startBossTransition(b, trKey);
@@ -935,16 +943,27 @@ function updateBoss(dt) {
     phaseShift(b, def);
   }
   if (def.update) def.update(b, dt);
-  if (b.act2 && stepAct(b.act2, dt, b, p)) b.act2 = null;
-  if (b.act) {
-    if (stepAct(b.act, dt, b, p)) {
-      b.act = null;
-      if (b.queue && b.queue.length) {
-        b.act = def.patterns[b.queue.shift()](b);
-        b.idle = 0;
-      } else b.idle = def.idle[Math.min(b.phase, def.idle.length - 1)];
-    }
+  if (b.stagger > 0) {
+    b.windup = 0;
     return;
+  }
+  if (b.act2 && stepAct(b.act2, dt, b, p)) b.act2 = null;
+  if (b.act && stepAct(b.act, dt, b, p)) b.act = null;
+  if (b.act || b.act2) return;
+  if (b.queue && b.queue.length) {
+    const next = b.queue.shift();
+    if (patternOk(b, def, next)) {
+      b.act = def.patterns[next](b);
+      b.lastPattern = next;
+      b.idle = 0;
+      return;
+    }
+    b.queue = [];
+    b.idle = def.idle[Math.min(b.phase, def.idle.length - 1)];
+  }
+  if (b.busy) {
+    b.busy = false;
+    b.idle = def.idle[Math.min(b.phase, def.idle.length - 1)];
   }
   b.idle -= dt;
   const d = dist(b, p);
@@ -954,31 +973,50 @@ function updateBoss(dt) {
     b.x = clamp(b.x, b.r, W - b.r);
     b.y = clamp(b.y, b.r, H - b.r);
   }
-  if (b.idle <= 0) {
-    b.safeZones = [];
-    const names = def.phasePatterns ? def.phasePatterns[b.phase] : null;
-    const name = names ? names[Math.floor(Math.random() * names.length)] : pickPattern(b, def);
-    const pairs = def.pairs && b.phase > 0 ? def.pairs.filter(([a, c]) => patternOk(b, def, a) && patternOk(b, def, c)) : [];
-    const link = def.links && def.links[b.phase] && def.links[b.phase][name];
-    if (pairs.length && Math.random() < 0.7) {
-      const [a, c, how] = pairs[Math.floor(Math.random() * pairs.length)];
-      b.act = def.patterns[a](b);
-      if (how === "both") b.act2 = def.patterns[c](b);
-      else b.queue = [c];
-      b.lastPattern = how === "both" ? a : c;
-    } else if (link) {
-      b.act = def.patterns[name](b);
-      b.act2 = def.patterns[link](b);
-      b.lastPattern = name;
-    } else if (def.combos2 && b.phase > 0) {
-      const pair = def.combos2[Math.floor(Math.random() * def.combos2.length)];
-      b.act = def.patterns[pair[0]](b);
-      b.act2 = def.patterns[pair[1]](b);
-      b.lastPattern = pair[0];
-    } else {
-      b.act = def.patterns[name](b);
-    }
+  if (b.idle <= 0) startBossPattern(b, def);
+}
+
+function startBossPattern(b, def) {
+  b.safeZones = [];
+  b.busy = true;
+  b.combo = null;
+  const ok = n => patternOk(b, def, n);
+  const listed = def.phasePatterns ? def.phasePatterns[b.phase].filter(ok) : null;
+  const name = listed ? (listed.length ? listed[Math.floor(Math.random() * listed.length)] : def.phasePatterns[b.phase][0]) : pickPattern(b, def);
+  const pairs = def.pairs && b.phase > 0 ? def.pairs.filter(([a, c, how]) => ok(a) && (how !== "both" || ok(c))) : [];
+  const link = def.links && def.links[b.phase] && def.links[b.phase][name];
+  const combos = def.combos2 && b.phase > 0 ? def.combos2.filter(([a, c]) => ok(a) && ok(c)) : [];
+  if (pairs.length && Math.random() < 0.7) {
+    const [a, c, how] = pairs[Math.floor(Math.random() * pairs.length)];
+    b.combo = [a, c];
+    b.act = def.patterns[a](b);
+    if (how === "both") b.act2 = def.patterns[c](b);
+    else b.queue = [c];
+    b.lastPattern = how === "both" ? a : c;
+  } else if (link && ok(link)) {
+    b.combo = [name, link];
+    b.act = def.patterns[name](b);
+    b.act2 = def.patterns[link](b);
+    b.lastPattern = name;
+  } else if (combos.length) {
+    const pair = combos[Math.floor(Math.random() * combos.length)];
+    b.combo = pair;
+    b.act = def.patterns[pair[0]](b);
+    b.act2 = def.patterns[pair[1]](b);
+    b.lastPattern = pair[0];
+  } else {
+    b.act = def.patterns[name](b);
   }
+}
+
+function staggerBoss(b, time) {
+  b.act = null;
+  b.act2 = null;
+  b.queue = [];
+  b.windup = 0;
+  b.busy = true;
+  b.stagger = Math.max(b.stagger || 0, time);
+  b.vulnerable = Math.max(b.vulnerable || 0, time);
 }
 
 function drawHazard(h) {

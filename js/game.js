@@ -1053,8 +1053,10 @@ function updateEnemies(dt) {
   const free = g.enemies.filter(e => !e.held && !e.thrown && !e.pressMini && !e.anchored);
   separate(free, 0.5);
   for (const e of free) {
-    pushOut(e, p);
-    for (const c of g.cubes) if (!c.held && !c.thrown && !c.dead) pushOut(e, c);
+    const heavy = e.stagger > 0;
+    if (heavy) pushOut(p, e);
+    else pushOut(e, p);
+    for (const c of g.cubes) if (!c.held && !c.thrown && !c.dead) heavy ? pushOut(c, e) : pushOut(e, c);
   }
 }
 
@@ -1314,6 +1316,13 @@ function drawBossSprite(e) {
   } else ctx.drawImage(filtered(img, fx), -size / 2 + shake, -size / 2, size, size);
   ctx.shadowBlur = 0;
   ctx.restore();
+  if (e.stagger > 0) {
+    const t = performance.now() / 300;
+    for (let i = 0; i < 3; i++) {
+      const a = t + (i * Math.PI * 2) / 3;
+      drawStunMark(e.x + Math.cos(a) * e.r * 0.8, e.y - size * 0.42 + Math.sin(a) * 8);
+    }
+  }
 }
 
 function drawEnemy(e) {
