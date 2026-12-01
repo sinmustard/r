@@ -173,7 +173,7 @@ function tutorialEnemy(type, x, y, opts) {
 const TUTORIAL_STEPS = [
   {
     title: "이동",
-    text: "WASD로 본체를 움직여 보세요. 마우스로 조준해요.",
+    text: "WASD로 본체를 움직여 보세요. 마우스로 조준해요. T를 누르면 오토에임을 켤 수 있어요.",
     setup: (g, t) => {
       t.moved = 0;
       t.last = { x: g.player.x, y: g.player.y };
@@ -187,7 +187,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "집게팔",
-    text: "좌클릭으로 적을 잡고, 던질 방향을 조준한 뒤 다시 좌클릭해서 다른 적에게 던지세요.",
+    text: "J 또는 좌클릭으로 적을 잡고, 던질 방향을 조준한 뒤 다시 눌러 다른 적에게 던지세요.",
     setup: g => {
       tutorialEnemy("tow", 860, 300, { passive: true });
       tutorialEnemy("tow", 1060, 420, { passive: true });
@@ -200,7 +200,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "오염 폐수",
-    text: "우클릭을 누르고 있으면 폐수가 나가요. 탱크는 쉬면 다시 차요. 적 4기를 쓸어버리세요.",
+    text: "K 또는 우클릭을 누르고 있으면 폐수가 나가요. 탱크는 쉬면 다시 차요. 적 4기를 쓸어버리세요.",
     setup: (g, t) => {
       t.left = [];
       for (let i = 0; i < 4; i++) t.left.push(tutorialEnemy("tow", 900 + (i % 2) * 60, 280 + i * 50, { passive: true }));
@@ -221,7 +221,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: "고철 압축",
-    text: "F로 고철 큐브를 만들고, 큐브를 좌클릭으로 잡아 차단봇에게 던지세요.",
+    text: "F로 고철 큐브를 만들고, 큐브를 J 또는 좌클릭으로 잡아 차단봇에게 던지세요.",
     setup: g => {
       g.scrap = Math.max(g.scrap, 12);
       g.cubeCooldown = 0;

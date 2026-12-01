@@ -227,7 +227,7 @@ function store(key, value) {
   return null;
 }
 
-const settings = Object.assign({ shake: true, sound: true }, JSON.parse(store("factory-settings") || "{}"));
+const settings = Object.assign({ shake: true, sound: true, autoAim: false }, JSON.parse(store("factory-settings") || "{}"));
 
 function saveSettings() {
   store("factory-settings", JSON.stringify(settings));
@@ -283,6 +283,7 @@ function titleButtonsFor(view) {
   if (view === "settings") {
     return [
       { label: "소리 · " + (settings.sound ? "켜짐" : "꺼짐"), action: () => { settings.sound = !settings.sound; saveSettings(); sfx("ui"); } },
+      { label: "오토에임 · " + (settings.autoAim ? "켜짐" : "꺼짐"), action: toggleAutoAim },
       { label: "화면 흔들림 · " + (settings.shake ? "켜짐" : "꺼짐"), action: () => { settings.shake = !settings.shake; saveSettings(); } },
       { label: "전체 화면 · " + (document.fullscreenElement ? "켜짐" : "꺼짐"), action: toggleFullscreen },
       { label: "돌아가기", action: () => setView("menu") }
@@ -420,7 +421,26 @@ window.addEventListener("mouseup", e => {
 });
 window.addEventListener("contextmenu", e => e.preventDefault());
 
+function toggleAutoAim() {
+  settings.autoAim = !settings.autoAim;
+  saveSettings();
+  if (state === "play" || state === "pause") addText(game.player.x, game.player.y - 70, settings.autoAim ? "오토에임 켜짐" : "오토에임 꺼짐", "#e8b931");
+}
+
+function autoAimTarget() {
+  return nearest(game.enemies.filter(e => !e.dead && e.hp > 0 && !e.held && !e.thrown), game.player, Infinity);
+}
+
+function aimDirectionFrom(origin) {
+  const target = settings.autoAim ? autoAimTarget() : mouse;
+  return target && Math.hypot(target.x - origin.x, target.y - origin.y) > 1 ? Math.atan2(target.y - origin.y, target.x - origin.x) : game.player.aim;
+}
+
 function onPress(code) {
+  if (code === "KeyT" && ["title", "play", "pause"].includes(state)) {
+    toggleAutoAim();
+    return;
+  }
   if (state === "title") {
     titleKey(code);
     return;
@@ -450,9 +470,11 @@ function onPress(code) {
   if (code === "Escape" || code === "KeyP") {
     state = state === "play" ? "pause" : "play";
     mouse.spray = false;
+    keys.delete("KeyK");
     return;
   }
   if (state !== "play") return;
+  if (code === "KeyJ") useClaw();
   if (code === "KeyQ") ejectCleaner();
   if (code === "KeyR") recallCleaners();
   if (code === "KeyE") pressMine();
@@ -559,6 +581,7 @@ function useClaw() {
   }
   if (g.clawCooldown > 0 || g.clawThrow) return;
   const target = clawTarget();
+  if (target && settings.autoAim) p.aim = Math.atan2(target.y - p.y, target.x - p.x);
   g.clawCooldown = k.cooldown * mm("claw", "cooldown");
   if (!target) {
     addText(p.x, p.y - 50, "잡을 적이 없음", "#9aa3ad");
@@ -575,6 +598,11 @@ function useClaw() {
   g.clawCooldown = 0;
 }
 
+function clawCandidates() {
+  const reach = CONFIG.claw.reach * mm("claw", "range");
+  return game.enemies.concat(game.cubes).filter(e => !e.dead && !e.thrown && !e.held && !(e.hot > 0) && !isBossLike(e) && dist(e, game.player) <= reach);
+}
+
 function clawTarget() {
   const g = game;
   const k = CONFIG.claw;
@@ -582,11 +610,10 @@ function clawTarget() {
   const reach = k.reach * mm("claw", "range");
   let target = null;
   let best = Infinity;
-  for (const e of g.enemies.concat(g.cubes)) {
-    if (e.dead || e.thrown || e.held || e.hot > 0 || isBossLike(e) || dist(e, p) > reach) continue;
+  for (const e of clawCandidates()) {
     const d = dist(e, p);
     const angle = Math.atan2(e.y - p.y, e.x - p.x) - p.aim;
-    if (Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > k.halfAngle) continue;
+    if (!settings.autoAim && Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > k.halfAngle) continue;
     if (d < best) {
       best = d;
       target = e;
@@ -648,7 +675,7 @@ function updateClaw(dt) {
       action.released = true;
       if (g.held === e && !e.dead) {
         const p = g.player;
-        const a = Math.hypot(mouse.x - e.x, mouse.y - e.y) > 30 ? Math.atan2(mouse.y - e.y, mouse.x - e.x) : p.aim;
+        const a = settings.autoAim ? aimDirectionFrom(e) : Math.hypot(mouse.x - e.x, mouse.y - e.y) > 30 ? Math.atan2(mouse.y - e.y, mouse.x - e.x) : p.aim;
         e.held = false;
         e.pull = 0;
         e.thrown = { vx: Math.cos(a) * k.throwSpeed, vy: Math.sin(a) * k.throwSpeed, t: k.throwTime };
@@ -809,7 +836,11 @@ function updatePlayer(dt) {
   }
   p.x = clamp(p.x, p.r, W - p.r);
   p.y = clamp(p.y, p.r, H - p.r);
-  p.aim = Math.atan2(mouse.y - p.y, mouse.x - p.x);
+  if (p.moving) p.moveAim = Math.atan2(dy, dx);
+  if (settings.autoAim) {
+    const target = autoAimTarget();
+    p.aim = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.moveAim === undefined ? p.aim : p.moveAim;
+  } else p.aim = Math.atan2(mouse.y - p.y, mouse.x - p.x);
   updateFacing(p);
   p.flash = Math.max(0, p.flash - dt);
   p.smoke -= dt;
@@ -825,8 +856,9 @@ function updateSludge(dt) {
   const g = game;
   const s = CONFIG.sludge;
   const p = g.player;
-  if (g.tankLocked && !mouse.spray) g.tankLocked = false;
-  const firing = mouse.spray && !g.tankLocked && g.tank > 0;
+  const spraying = mouse.spray || keys.has("KeyK");
+  if (g.tankLocked && !spraying) g.tankLocked = false;
+  const firing = spraying && !g.tankLocked && g.tank > 0;
   sfxLoop("spray", firing && state === "play");
   if (!firing) {
     g.beam = null;
@@ -838,7 +870,7 @@ function updateSludge(dt) {
   g.refillWait = s.refillDelay * mm("sludge", "cooldown");
   if (g.tank <= 0) g.tankLocked = true;
   const nozzle = mechNozzle(p);
-  const aimAt = Math.hypot(mouse.x - nozzle.x, mouse.y - nozzle.y) > 30 ? Math.atan2(mouse.y - nozzle.y, mouse.x - nozzle.x) : p.aim;
+  const aimAt = settings.autoAim ? aimDirectionFrom(nozzle) : Math.hypot(mouse.x - nozzle.x, mouse.y - nozzle.y) > 30 ? Math.atan2(mouse.y - nozzle.y, mouse.x - nozzle.x) : p.aim;
   const cos = Math.cos(aimAt);
   const sin = Math.sin(aimAt);
   const sx = nozzle.x;
@@ -1203,6 +1235,17 @@ function drawCleaners() {
 
 function drawEnemies() {
   for (const e of game.enemies) if (!e.held && !e.thrown) drawEnemy(e);
+  const target = settings.autoAim ? autoAimTarget() : null;
+  if (target) {
+    ctx.save();
+    ctx.strokeStyle = "#66e0d0";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.r + 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function bossFrame(e) {
@@ -1634,6 +1677,10 @@ function drawHud() {
   const g = game;
   const p = g.player;
   const c = CONFIG.cleaner;
+  ctx.textAlign = "left";
+  ctx.font = "13px " + FONT;
+  ctx.fillStyle = "#f2c65b";
+  ctx.fillText(settings.autoAim ? "T · 오토에임 켜짐 / J 집게 / K 폐수" : "T · 오토에임 꺼짐 / J 집게 / K 폐수", 20, 84);
   drawBar(20, 20, 260, 22, p.hp / p.maxHp, p.hp / p.maxHp > 0.3 ? "#4caf6a" : "#e05252", "내구도", Math.ceil(p.hp) + " / " + p.maxHp + (g.shield > 0 ? " + 보호막 " + Math.ceil(g.shield) : ""));
   if (g.shield > 0) {
     ctx.fillStyle = "rgba(90, 176, 255, 0.75)";
@@ -1659,8 +1706,8 @@ function drawHud() {
   const secs = t => Math.ceil(t) + "초";
   const ready = (cd, total) => (cd > 0 ? "대기 " + secs(cd) : "준비");
   const slots = [
-    ["좌클릭", "집게팔", g.held ? "잡는 중 · 클릭해 던지기" : "적 · 큐브 잡기", g.clawCooldown / (CONFIG.claw.cooldown * mm("claw", "cooldown")), g.held ? "#e8b931" : null],
-    ["우클릭", "오염 폐수", "누르고 있기 · " + Math.floor(g.tank) + "%", 0, g.beam ? "#8fa832" : null],
+    ["J·좌클릭", "집게팔", g.held ? "잡는 중 · 클릭해 던지기" : "적 · 큐브 잡기", g.clawCooldown / (CONFIG.claw.cooldown * mm("claw", "cooldown")), g.held ? "#e8b931" : null],
+    ["K·우클릭", "오염 폐수", "누르고 있기 · " + Math.floor(g.tank) + "%", 0, g.beam ? "#8fa832" : null],
     ["Q", "청소 로봇", "출동 " + cleanerCount() + " / " + c.max, g.ejectCooldown / (c.cooldown * mm("cleaner", "cooldown")), null],
     ["R", "로봇 회수", "고철 " + carrying + "개 수거 중", 0, null],
     ["E", "압축 지뢰", "고철 " + scrapCost(CONFIG.mine.cost, "mine") + " · 설치 " + g.mines.length + "/" + CONFIG.mine.max, g.mineCooldown / (CONFIG.mine.cooldown * mm("mine", "cooldown")), null],
@@ -1713,8 +1760,9 @@ function drawPrompt(text, y) {
 const CONTROLS = [
   ["WASD", "이동"],
   ["마우스", "조준"],
-  ["좌클릭", "집게팔 잡기 · 던지기"],
-  ["우클릭", "오염 폐수 (누르고 있기)"],
+  ["T", "오토에임 켜기 · 끄기"],
+  ["J·좌클릭", "집게팔 잡기 · 던지기"],
+  ["K·우클릭", "오염 폐수 (누르고 있기)"],
   ["Q", "청소 로봇 사출"],
   ["R", "청소 로봇 회수"],
   ["E", "압축 지뢰 설치"],
