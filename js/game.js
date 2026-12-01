@@ -271,7 +271,6 @@ const KEY_ACTIONS = [
   ["compress", "고철 압축"],
   ["boost", "청소 가속"],
   ["overclock", "오버클럭"],
-  ["autoAim", "오토에임"],
   ["pause", "일시정지"]
 ];
 
@@ -290,7 +289,6 @@ const DEFAULT_KEYS = {
   compress: ["KeyF", null],
   boost: ["ShiftLeft", "ShiftRight"],
   overclock: ["Space", null],
-  autoAim: ["KeyT", null],
   pause: ["KeyP", null]
 };
 
@@ -810,10 +808,6 @@ function aimDirectionFrom(origin) {
 function onPress(code) {
   if (state === "title" && (keyWait || titleView === "keys")) {
     titleKey(code);
-    return;
-  }
-  if (keyIs("autoAim", code) && ["title", "play", "pause"].includes(state)) {
-    toggleAutoAim();
     return;
   }
   if (state === "title") {
@@ -2214,7 +2208,7 @@ function drawHud() {
   ctx.textAlign = "left";
   ctx.font = "13px " + FONT;
   ctx.fillStyle = "#f2c65b";
-  ctx.fillText(keyLabel("autoAim") + " · 오토에임 " + (settings.autoAim ? "켜짐" : "꺼짐") + " / " + keyLabel("claw") + " 집게 / " + keyLabel("spray") + " 폐수", 20, 84);
+  ctx.fillText((settings.autoAim ? "오토에임 켜짐 · " : "") + keyLabel("claw") + " 집게 / " + keyLabel("spray") + " 폐수", 20, 84);
   const selected = selectedCleaner();
   ctx.fillText("Tab 로봇 선택 / " + keyLabel("order") + " 지휘 / " + keyLabel("guard") + " 호위 · " + (selected ? (g.cleaners.indexOf(selected) + 1) + "번 " + ({auto:"자동",target:"목표 공격",guard:"호위",attack:"공격",facility:"설비",collect:"수집"}[cleanerOrder(selected).mode] || "자동") + (selected.evading ? " · 대피 중" : selected.mode === "return" ? " · 회수 중" : "") : "로봇 없음"), 20, 102);
   drawBar(20, 20, 260, 22, p.hp / p.maxHp, p.hp / p.maxHp > 0.3 ? "#4caf6a" : "#e05252", "내구도", Math.ceil(p.hp) + " / " + p.maxHp + (g.shield > 0 ? " + 보호막 " + Math.ceil(g.shield) : ""));
@@ -2303,7 +2297,6 @@ function controlsList() {
   return [
     [["up", "left", "down", "right"].map(a => keyName(settings.keys[a][0])).join(""), "이동"],
     ["마우스", "조준"],
-    [keyLabel("autoAim"), "오토에임 켜기 · 끄기"],
     [keyLabel("order"), "청소 로봇 지휘창"],
     [keyLabel("guard"), "본체 호위 / 자동 전환"],
     [keyLabel("claw") + "·좌클릭", "집게팔 잡기 · 던지기"],

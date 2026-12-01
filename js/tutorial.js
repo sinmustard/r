@@ -174,7 +174,7 @@ function tutorialEnemy(type, x, y, opts) {
 const TUTORIAL_STEPS = [
   {
     title: "이동",
-    text: () => "아 신입이시죠… " + controlsList()[0][0] + "로 움직이고 마우스로 조준해요. 힘들면 " + keyLabel("autoAim") + " 누르면 오토에임… 네…",
+    text: () => "아 신입이시죠… " + controlsList()[0][0] + "로 움직이고 마우스로 조준해요. 그게 다예요… 네…",
     setup: (g, t) => {
       t.moved = 0;
       t.last = { x: g.player.x, y: g.player.y };
