@@ -46,13 +46,14 @@ function compressScrap() {
 function cubeImpact(c) {
   const g = game;
   sfx("impact");
-  const furnace = furnaceHit(c);
+  const furnaceHit = blockIntoFurnace(c);
   const k = CONFIG.cube;
   c.thrown = null;
   c.dead = true;
   const dmg = c.dmg || k.throwDamage;
   for (const e of g.enemies) {
-    if (e.dead || e.held) continue;
+    if (e.dead || e.held || furnaceHit && (e === furnaceHit.boss || e === furnaceHit.part)) continue;
+    if (e.type === "part" && dist(e, c) > e.r + c.r) continue;
     const d = dist(e, c);
     if (d <= k.throwRadius + e.r) {
       damageEnemy(e, dmg, "scrapThrow");
@@ -64,7 +65,6 @@ function cubeImpact(c) {
       }
     }
   }
-  if (furnace) blockIntoFurnace(c, dmg);
   g.rings.push({ x: c.x, y: c.y, r: 0, max: k.throwRadius, life: 0.3, total: 0.3, color: "#cfd6e0" });
   burst(c.x, c.y, "#9aa3ad", 24, 260);
   g.shake = Math.min(8, g.shake + 5);

@@ -27,7 +27,11 @@ function stackKey(h) {
 
 function hazardMul(h) {
   const b = game.boss;
-  return h.chemBoss && b && b.dilute > 0 ? CONFIG.bossGimmick.chemDiluteMul : 1;
+  if (b && b.kind === "steel-factory" && h.molten && !b.furnaceBroken && b.furnaceTemp >= CONFIG.bossGimmick.heatThreshold) return CONFIG.bossGimmick.heatDamageMul;
+  if (!h.chemBoss || !b) return 1;
+  const id = h.tankId || (h.chem === 2 ? "purple" : "green");
+  const tank = game.enemies.find(e => e.owner === b && e.tankId === id && !e.dead);
+  return tank ? CONFIG.bossGimmick.chemDiluteMul + tank.strength * (1 - CONFIG.bossGimmick.chemDiluteMul) : 1;
 }
 
 function circleHit(h, o, pad) {
@@ -95,13 +99,14 @@ function updateHazards(dt) {
     const previousTime = h.t;
     h.t += dt;
     if (h.move) h.move(h, dt);
+    if (h.dead) continue;
     const live = h.t >= h.warn;
     const activeDt = Math.max(0, Math.min(h.t, h.warn + h.active) - Math.max(previousTime, h.warn));
     if (live && !h.started) {
       h.started = true;
       if (h.onStart) h.onStart(h);
+      if (h.dead) continue;
     }
-    if (h.dead) continue;
     const mul = hazardMul(h);
     if (live && hazardHits(h, p)) {
       if (h.damage && !h.hit) {
@@ -134,7 +139,7 @@ function updateHazards(dt) {
       }
     }
     if (live && h.push) {
-      for (const r of g.cleaners.concat(g.cubes, g.scraps)) {
+      for (const r of g.cleaners.concat(g.cubes, g.scraps, g.bossShots.filter(s => s.mode === "line" && s.kind === "car"))) {
         if (r.held || r.thrown || r.dead || !hazardHits(h, r)) continue;
         r.x = clamp(r.x + h.push.x * dt, r.r, W - r.r);
         r.y = clamp(r.y + h.push.y * dt, r.r, H - r.r);
@@ -157,43 +162,6 @@ function updateHazards(dt) {
     if (r.hp <= 0) hitTarget(r, 0);
   }
   g.hazards = g.hazards.filter(h => !h.dead);
-}
-
-function cleanerThreat(h, r, o) {
-  if (h.dead || h.hitsCleaners === false || !(h.damage || h.dps)) return false;
-  const live = h.t >= h.warn;
-  if (live && h.damage && !h.dps && (h.t >= h.warn + h.active || (h.cleanerHits && h.cleanerHits.has(r)))) return false;
-  if (h.shape === "ring") {
-    if (h.gapWidth > 0 && angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.gap) <= h.gapWidth / 2 - 0.1) return false;
-    const d = dist(o, h);
-    return d > h.radius - h.thick / 2 - o.r && d < h.radius + h.thick / 2 + o.r + 140;
-  }
-  if (h.shape === "wall") {
-    if (Math.abs(o.y - h.gapY) < h.gapH / 2 - o.r) return false;
-    const ahead = h.side ? -h.side * (o.x - h.x) : 0;
-    return Math.abs(o.x - h.x) < h.thick / 2 + o.r || (ahead > 0 && ahead < 180);
-  }
-  return hazardHits(h, o);
-}
-
-function cleanerSafeAt(r, x, y) {
-  const o = { x, y, r: r.r + 10 };
-  return !game.hazards.some(h => h.shape !== "flood" && cleanerThreat(h, r, o));
-}
-
-function cleanerPad(r) {
-  const flood = game.hazards.find(h => h.shape === "flood" && !h.dead && h.t < h.warn + h.active);
-  if (!flood) {
-    r.pad = null;
-    return null;
-  }
-  const ok = s => cleanerSafeAt(r, s.x, s.y);
-  if (!r.pad || !flood.safe.includes(r.pad) || !ok(r.pad)) {
-    const list = flood.safe.filter(ok);
-    const from = list.length ? list : flood.safe;
-    r.pad = from.reduce((a, c) => (dist(c, r) < dist(a, r) ? c : a), from[0]);
-  }
-  return r.pad ? { x: r.pad.x, y: r.pad.y, pad: true } : null;
 }
 
 function cleanerEscape(r) {
@@ -253,6 +221,7 @@ function updateShots(dt) {
   const g = game;
   const p = g.player;
   for (const s of g.bossShots) {
+    if (s.dead || s.held) continue;
     if (s.mode === "lob") {
       s.t += dt;
       const k = clamp(s.t / s.flight, 0, 1);
@@ -270,6 +239,7 @@ function updateShots(dt) {
         s.hit = true;
         hitTarget(p, s.damage);
       }
+      if (s.dead || s.held) continue;
       if (!s.cleanerHits) s.cleanerHits = new Set();
       hitCleanersNear(s, s.damage, s.cleanerHits);
       if (s.x < s.r || s.x > W - s.r || s.y < s.r || s.y > H - s.r) {
@@ -340,19 +310,58 @@ function chargeSteps(b, count, speed, windup, runTime, damage, recover) {
   });
 }
 
+function furnaceOverheat(b) {
+  const k = CONFIG.steelWave;
+  const charge = chargeSteps(b, 1, 460, 0.8, 0.6, 40, 0.6);
+  const begin = charge.dur + 0.6;
+  const span = k.warn + (k.maxRadius - b.r) / k.speed + 0.2;
+  const duration = begin + span * 3;
+  let centerFrom = null;
+  b.invulnerable = true;
+  b.furnaceTemp = 100;
+  const events = [[0, () => showBanner("용광로 과열")]];
+  for (let i = 0; i < 3; i++) events.push([begin + span * i, (bb, p) => {
+    addHazard({ shape: "ring", x: bb.x, y: bb.y, radius: bb.r, thick: k.thickness, gap: aim(bb, p) + k.gapOffset * (i % 2 ? -1 : 1), gapWidth: k.gapWidth, warn: k.warn, active: (k.maxRadius - bb.r) / k.speed, damage: k.damage, color: "#ff7a1a", move: (h, dt) => { if (h.t >= h.warn) h.radius = Math.min(k.maxRadius, h.radius + k.speed * Math.min(dt, h.t - h.warn)); } });
+  }]);
+  events.push([duration, bb => {
+    bb.invulnerable = false;
+    bb.furnaceTemp = 40;
+    staggerBoss(bb, CONFIG.bossGimmick.overheatRecover);
+    burst(bb.x, bb.y, "#d7e1e5", 30, 200);
+    showBanner("과열 종료 · 용광로 노출");
+  }]);
+  return makeAct(duration, events, (dt, bb, p, t) => {
+    if (t <= charge.dur) stepAct(charge, dt, bb, p);
+    else if (t < begin) {
+      if (!centerFrom) centerFrom = {x:bb.x,y:bb.y};
+      const u = clamp((t - charge.dur) / 0.6, 0, 1);
+      bb.x = centerFrom.x + (W / 2 - centerFrom.x) * u;
+      bb.y = centerFrom.y + (H / 2 - 40 - centerFrom.y) * u;
+    }
+  });
+}
+
 BOSS_DEFS["steel-factory"] = {
   phases: [0.5],
   idle: [1.4, 0.9],
+  onPhase: b => { if (b.phase === 1 && !b.furnaceBroken) b.act = furnaceOverheat(b); },
+  onPattern: b => { if (!b.furnaceBroken) b.furnaceTemp = Math.min(100, (b.furnaceTemp || 0) + CONFIG.bossGimmick.heatPerPattern); },
   onStart: b => {
-    const e = addBossPart(b, "furnace", { name: "용광로", hp: b.maxHp * CONFIG.bossGimmick.furnaceHp, ox: 0, oy: b.r * 0.35, r: 20 });
+    b.furnaceTemp = 0;
+    const e = addBossPart(b, "furnace", { name: "용광로", hp: b.maxHp * CONFIG.bossGimmick.furnaceHp, ox: 0, oy: b.r * 0.8, r: 20 });
     e.onDeath = () => {
       b.furnaceBroken = true;
+      b.furnaceTemp = 0;
+      if (b.invulnerable) { b.invulnerable = false; staggerBoss(b, CONFIG.bossGimmick.blockStagger); }
       showBanner("용광로 파괴 · 쇳물이 새어 나옵니다");
       sfx("explode");
     };
   },
   update: (b, dt) => {
-    if (!b.furnaceBroken) return;
+    if (!b.furnaceBroken) {
+      if (!b.invulnerable) b.furnaceTemp = Math.max(0, (b.furnaceTemp || 0) - CONFIG.bossGimmick.heatDecay * dt);
+      return;
+    }
     b.leak = (b.leak || 0) - dt;
     if (b.leak > 0) return;
     b.leak = CONFIG.bossGimmick.furnaceTrail;
@@ -424,17 +433,19 @@ BOSS_DEFS["auto-factory"] = {
   idle: [1.3, 0.8],
   pairs: [["conveyor", "cars", "both"], ["press", "crush", "then"]],
   onStart: b => {
-    const left = b.x > W / 2;
-    const e = addBossPart(b, "powerbox", { name: "배전함", hp: CONFIG.bossGimmick.powerboxHp * (1 + (game.zone - 1) * 0.3), x: left ? 90 : W - 90, y: H - 150, r: 22, cleanerOnly: true, fixed: true });
-    e.onDeath = () => {
-      b.powerOff = true;
-      for (const h of game.hazards) if (h.belt) h.dead = true;
-      showBanner("배전함 파괴 · 컨베이어 정지");
-      sfx("explode");
-    };
+    for (const [part, x, name] of [["powerbox-belt", 90, "컨베이어 배전함"], ["powerbox-cars", W - 90, "차량 배전함"]]) {
+      const e = addBossPart(b, part, { name, hp: CONFIG.bossGimmick.powerboxHp * (1 + (game.zone - 1) * 0.3), x, y: H - 150, r: 22, cleanerOnly: true, fixed: true });
+      e.onDeath = () => {
+        if (part === "powerbox-belt") { b.powerOff = true; for (const h of game.hazards) if (h.belt) h.dead = true; }
+        else b.carsOff = true;
+        showBanner(e.name + " 파괴 · 설비 정지");
+        sfx("explode");
+      };
+    }
   },
   when: {
     conveyor: b => !b.powerOff,
+    cars: b => !b.carsOff,
     crush: (b, p) => dist(b, p) < 420
   },
   patterns: {
@@ -449,6 +460,7 @@ BOSS_DEFS["auto-factory"] = {
       b.carAngles = [a - 0.32, a, a + 0.32];
       for (const ang of b.carAngles) lineHazard(b.x, b.y, ang, 1400, 34, { warn: 0.7, active: 0 });
     }], [0.7, b => {
+      if (b.carsOff) return;
       for (const ang of b.carAngles) {
         straightShot(b, ang, 380, "car", 25, s => {
           burst(s.x, s.y, "#cfd6e0", 10, 160);
@@ -505,43 +517,6 @@ function chemBlast(x, y, r, damage) {
   game.shake = Math.min(10, game.shake + 5);
 }
 
-function floodPadOk(b, s, pads, gap) {
-  if (s.x < 100 || s.x > W - 100 || s.y < 120 || s.y > H - 120) return false;
-  if (dist(s, b) < b.r + s.r + 10) return false;
-  if (pads.some(o => dist(o, s) < gap)) return false;
-  if (game.hazards.some(h => !h.dead && h.shape === "circle" && (h.react || h.barrelMark) && dist(h, s) < h.r + s.r)) return false;
-  return !game.bossShots.some(t => t.kind === "barrel" && Math.hypot(t.tx - s.x, t.ty - s.y) < 70 + s.r);
-}
-
-function floodPads(b) {
-  const p = game.player;
-  const r = 80;
-  const warn = 3;
-  const reach = s => dist(p, s) - s.r + p.r * 0.5 <= CONFIG.player.speed * warn * 0.8;
-  const cells = [];
-  for (let x = 140; x <= W - 140; x += 100) for (let y = 160; y <= H - 160; y += 100) cells.push({ x, y, r });
-  cells.sort(() => Math.random() - 0.5);
-  const puddleFree = s => !game.hazards.some(h => !h.dead && h.chem && h.shape === "circle" && dist(h, s) < h.r + s.r);
-  const build = (gap, clean) => {
-    const pads = [];
-    const near = cells.filter(s => reach(s) && floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s)));
-    if (!near.length) return null;
-    pads.push(near[0]);
-    for (const s of cells) {
-      if (pads.length >= 3) break;
-      if (floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s))) pads.push(s);
-    }
-    return pads.length >= 3 ? pads : null;
-  };
-  const safe = build(230, true) || build(180, true) || build(230, false) || build(180, false) || build(120, false);
-  const pads = safe || [{ x: clamp(p.x, 140, W - 140), y: clamp(p.y, 160, H - 160), r }, { x: 140, y: 160, r }, { x: W - 140, y: H - 160, r }];
-  for (const h of game.hazards) {
-    if (h.dead || h.shape !== "circle" || !(h.chem || h.react)) continue;
-    if (pads.some(s => dist(h, s) < h.r + s.r)) h.dead = true;
-  }
-  return pads.map(s => ({ x: s.x, y: s.y, r: s.r }));
-}
-
 function throwBarrel(b, to, explodeAlways) {
   addHazard({ shape: "circle", x: to.x, y: to.y, r: 70, warn: 0.9, active: 0, color: "#7ad13a", barrelMark: true });
   lobShot(b, to, 0.9, "barrel", s => {
@@ -553,6 +528,14 @@ function throwBarrel(b, to, explodeAlways) {
 BOSS_DEFS["chemical-factory"] = {
   phases: [0.5],
   idle: [1.3, 0.8],
+  onStart: b => {
+    for (const [id, ox, oy, name] of [["green", -b.r * 0.7, 0, "초록 약품 탱크"], ["purple", b.r * 0.7, 0, "보라 약품 탱크"], ["central", 0, -b.r * 0.7, "중앙 배출 탱크"]]) {
+      const part = addBossPart(b, "tank", { name, hp: 1, ox, oy, r: 16 });
+      part.tankId = id;
+      part.strength = 1;
+      part.washDelay = 0;
+    }
+  },
   when: {
     spray: (b, p) => dist(b, p) < 340,
     flood: b => !game.hazards.some(h => h.shape === "flood")
@@ -565,7 +548,7 @@ BOSS_DEFS["chemical-factory"] = {
           const a = aim(b, p) + (i - 1) * 0.5;
           const type = b.phase > 0 ? 1 + (i % 2) : 1;
           addHazard({
-            shape: "cone", x: b.x, y: b.y, angle: a, spread: 0.85, len: 280, warn: 0.5, active: 0.3, damage: 18, color: type === 2 ? "#a55bd6" : "#7ad13a",
+            shape: "cone", x: b.x, y: b.y, angle: a, spread: 0.85, len: 280, tankId: type === 2 ? "purple" : "green", warn: 0.5, active: 0.3, damage: 18, color: type === 2 ? "#a55bd6" : "#7ad13a",
             onStart: h => {
               for (const d of [100, 180, 255]) chemPuddle(h.x + Math.cos(h.angle) * d, h.y + Math.sin(h.angle) * d, 26 + d * 0.06, type);
             }
@@ -608,25 +591,32 @@ BOSS_DEFS["chemical-factory"] = {
     },
     flood: b => {
       const safe = floodPads(b);
+      const target = safe[0], p = game.player;
+      for (const h of game.hazards) {
+        if (h.dead || !(h.damage || h.dps)) continue;
+        for (let i = 0; i <= 12; i++) if (hazardHits(h, { x:p.x+(target.x-p.x)*i/12,y:p.y+(target.y-p.y)*i/12,r:p.r })) { h.dead=true; break; }
+      }
       const ev = [[0, () => {
-        addHazard({ shape: "flood", safe, warn: 3, active: 5, dps: 30, color: "#7ad13a" });
+        addHazard({ shape: "flood", safe, warn: 3, active: 5 * (CONFIG.bossGimmick.floodNeutralizedDuration + (1 - CONFIG.bossGimmick.floodNeutralizedDuration) * tankStrength(b, "central")), tankId: "central", dps: 30, color: "#7ad13a" });
         showBanner("긴급 배출 · 발판으로 피하세요");
       }]];
-      if (b.floods > 0) ev.push([1.6, (bb, pp) => {
-        const left = 3 - 1.6;
-        const reach = s => dist(pp, s) - s.r + pp.r * 0.5 <= CONFIG.player.speed * left;
-        const ok = safe.filter(t => safe.some(o => o !== t && reach(o)));
-        const list = ok.length ? ok : [safe.reduce((a, c) => (dist(c, pp) > dist(a, pp) ? c : a), safe[0])];
-        throwBarrel(bb, list[Math.floor(Math.random() * list.length)], true);
+      if (b.floods > 0) ev.push([1.6, bb => {
+        const far = safe.reduce((best, spot) => dist(spot, game.player) > dist(best, game.player) ? spot : best, safe[0]);
+        throwBarrel(bb, far, true);
       }]);
       b.floods = (b.floods || 0) + 1;
       return makeAct(8.2, ev);
     }
   },
   update: (b, dt) => {
-    if (b.dilute > 0) {
-      b.dilute -= dt;
-      damageEnemy(b, CONFIG.bossGimmick.chemDiluteDps * dt, "sludge");
+    let dilution = 0;
+    for (const tank of game.enemies.filter(e => e.owner === b && e.tankId)) {
+      tank.washDelay = Math.max(0, tank.washDelay - dt);
+      if (tank.washDelay <= 0) tank.strength = Math.min(1, tank.strength + dt / CONFIG.bossGimmick.tankRecoverTime);
+      dilution += 1 - tank.strength;
+    }
+    if (dilution > 0) {
+      damageEnemy(b, CONFIG.bossGimmick.chemDiluteDps * dilution / 3 * dt, "sludge");
       b.flash = 0;
     }
     if (b.phase < 1) return;
@@ -641,9 +631,10 @@ BOSS_DEFS["chemical-factory"] = {
           a.color = c.color = "#ffe27a";
           const x = (a.x + c.x) / 2;
           const y = (a.y + c.y) / 2;
-          addHazard({ shape: "circle", x, y, r: 60, warn: CONFIG.bossGimmick.reactWarn, active: 0.15, damage: 35, color: "#ffe27a", react: true, onStart: () => {
+          addHazard({ shape: "circle", x, y, r: 60, warn: CONFIG.bossGimmick.reactWarn, active: 0.15, damage: 35, tankId: "purple", color: "#ffe27a", react: true, onStart: () => {
             a.dead = true;
             c.dead = true;
+            if (!b.dead && dist(b, {x, y}) <= 60 + b.r) damageEnemy(b, CONFIG.bossGimmick.reactionBossDamage, "reaction");
             burst(x, y, "#ffe27a", 22, 260);
             burst(x, y, "#7ad13a", 12, 200);
             game.shake = Math.min(10, game.shake + 5);
@@ -654,46 +645,6 @@ BOSS_DEFS["chemical-factory"] = {
     }
   }
 };
-
-function barrierGap(p) {
-  const k = CONFIG.player.speed * 0.8;
-  const edge = Math.min(p.x, W - p.x) - 26 - p.r * 0.6;
-  const time = 0.6 + Math.max(0, edge) / ((W / 2 - 13) / 3);
-  const reach = Math.max(0, k * time + 65 - p.r * 0.6);
-  for (let i = 0; i < 20; i++) {
-    const y = rand(130, H - 130);
-    if (Math.abs(y - p.y) <= reach) return y;
-  }
-  return clamp(p.y, 130, H - 130);
-}
-
-function crushBlocks(b, p, y) {
-  if (!b.combo || !b.combo.includes("crush") || b.crushA === undefined) return false;
-  const w = b.r + 5 + p.r;
-  const reach = CONFIG.player.speed * 0.85;
-  for (let x = 60; x <= W - 60; x += 20) {
-    if (Math.hypot(x - p.x, y - p.y) > reach) continue;
-    const d = Math.abs(-(x - b.x) * Math.sin(b.crushA) + (y - b.y) * Math.cos(b.crushA));
-    const along = (x - b.x) * Math.cos(b.crushA) + (y - b.y) * Math.sin(b.crushA);
-    if (d > w || along < -b.r) return false;
-  }
-  return true;
-}
-
-function burnPlan(b, p, rows) {
-  const rh = H / rows;
-  const pr = clamp(Math.floor(p.y / rh), 0, rows - 1);
-  let list = [];
-  for (let r = 0; r < rows; r++) if (Math.abs(r - pr) <= 3 && !crushBlocks(b, p, (r + 0.5) * rh)) list.push(r);
-  if (!list.length) for (let r = 0; r < rows; r++) if (Math.abs(r - pr) <= 3) list.push(r);
-  const safe = list[Math.floor(Math.random() * list.length)];
-  const path = [];
-  for (let r = pr; r !== safe; r += Math.sign(safe - pr)) path.push(r);
-  const rest = [];
-  for (let r = 0; r < rows; r++) if (r !== safe && !path.includes(r)) rest.push(r);
-  rest.sort(() => Math.random() - 0.5);
-  return { safe, order: rest.concat(path) };
-}
 
 function safeSpot(b, pick) {
   const zones = b.safeZones || [];
@@ -721,8 +672,8 @@ BOSS_DEFS.executioner = {
       }
       return makeAct(n * 0.18 + 1.1, ev);
     },
-    barrier: () => makeAct(3.8, [[0, (b, p) => {
-      const gapY = barrierGap(p);
+    barrier: () => makeAct(3.8, [[0, b => {
+      const gapY = barrierGap(game.player);
       b.safeZones = (b.safeZones || []).concat([{ y: gapY, h: 130 }]);
       for (const side of [-1, 1]) {
         addHazard({
@@ -733,14 +684,12 @@ BOSS_DEFS.executioner = {
     }]]),
     burn: () => {
       const rows = 6;
-      const rh = H / rows;
-      const act = makeAct((rows - 1) * 0.45 + 1.9, []);
-      act.events.push({ at: 0, done: false, fn: (b, p) => {
-        const plan = burnPlan(b, p, rows);
-        b.safeZones = (b.safeZones || []).concat([{ y: (plan.safe + 0.5) * rh, h: rh }]);
-        plan.order.forEach((row, i) => act.events.push({ at: i * 0.45, done: false, fn: () => addHazard({ shape: "rect", x: W / 2, y: (row + 0.5) * rh, angle: 0, len: W, width: rh - 4, warn: 0.8, active: 1.0, dps: 45, color: "#ff7a1a", molten: true, burnRow: row }) }));
-      } });
-      return act;
+      const all = Array.from({ length: rows }, (_, i) => i).sort(() => Math.random() - 0.5);
+      const order = all.slice(0, rows - 1);
+      const safeRow = clamp(Math.floor(game.player.y / (H / rows)), 0, rows - 1);
+      order.splice(0, order.length, ...all.filter(row => row !== safeRow));
+      const ev = [[0, b => { b.safeZones = (b.safeZones || []).concat([{ y: (safeRow + 0.5) * H / rows, h: H / rows }]); }]].concat(order.map((row, i) => [i * 0.45, () => addHazard({ shape: "rect", x: W / 2, y: (row + 0.5) * H / rows, angle: 0, len: W, width: H / rows - 4, warn: 0.8, active: 1.0, dps: 45, color: "#ff7a1a", molten: true })]));
+      return makeAct(order.length * 0.45 + 1.9, ev);
     },
     crush: () => makeAct(3.4, [[0, (b, p) => {
       b.crushA = aim(b, p);
@@ -754,25 +703,30 @@ BOSS_DEFS.executioner = {
         const nx = b.x + Math.cos(b.crushA) * 760 * dt;
         const ny = b.y + Math.sin(b.crushA) * 760 * dt;
         if (nx < b.r || nx > W - b.r || ny < b.r || ny > H - b.r) {
-          b.x = clamp(nx, b.r, W - b.r);
-          b.y = clamp(ny, b.r, H - b.r);
-          game.shake = Math.min(12, game.shake + 8);
+          if (!b.crushStop) {
+            b.crushStop = true;
+            game.shake = Math.min(12, game.shake + 8);
+            b.vulnerable = Math.max(b.vulnerable || 0, CONFIG.bossGimmick.armorOpen);
+            b.armorOpen = CONFIG.bossGimmick.armorOpen;
+            showBanner("벽 충돌 · 장갑 개방! 반격하세요");
+            sfx("impact");
+          }
           staggerBoss(b, CONFIG.bossGimmick.armorOpen);
-          b.armorOpen = CONFIG.bossGimmick.armorOpen;
-          b.idle = 0;
-          showBanner("벽 충돌 · 장갑 개방! 반격하세요");
-          sfx("impact");
           return;
+        } else {
+          b.x = nx;
+          b.y = ny;
         }
-        b.x = nx;
-        b.y = ny;
         hitCleanersNear(b, 45, b.crushCleanerHits);
         if (!b.crushHit && dist(b, p) < b.r + p.r) {
           b.crushHit = true;
           hitTarget(p, 45);
         }
       }
-      if (t >= 2.4) b.vulnerable = Math.max(b.vulnerable || 0, 0.1);
+      if (t >= 2.4) {
+        b.crushStop = false;
+        b.vulnerable = Math.max(b.vulnerable || 0, 0.1);
+      }
     })
   }
 };
@@ -826,7 +780,7 @@ BOSS_DEFS["central-ai"] = {
   phases: [2 / 3, 1 / 3],
   idle: [1.4, 1.1, 0.9],
   still: true,
-  phasePatterns: [["security", "trace"], ["clone", "security", "trace"], ["collapse", "clone", "trace"]],
+  phasePatterns: [["security", "trace"], ["clone", "security", "trace"], ["collapse", "clone", "trace", "security"]],
   links: { 2: { collapse: "trace" } },
   patterns: {
     trace: () => {
@@ -838,7 +792,7 @@ BOSS_DEFS["central-ai"] = {
       securityTiles(0.35, 1.2);
       for (let i = 0; i < 2; i++) {
         const a = Math.random() < 0.5 ? 0 : Math.PI / 2;
-        addHazard({ shape: "rect", x: rand(200, W - 200), y: rand(180, H - 180), angle: a, len: 380, width: 22, warn: 0.6, active: 1.9, damage: 20, color: "#5ff0c8" });
+        addHazard({ shape: "rect", x: rand(200, W - 200), y: rand(180, H - 180), angle: a, len: 380, width: 22, warn: 0.6, active: 4, damage: 20, color: "#5ff0c8" });
       }
     }]]),
     clone: b => {
@@ -847,6 +801,8 @@ BOSS_DEFS["central-ai"] = {
         bb.clones = spots.map(([x, y]) => spawnClone(bb, x, y));
         bb.cloneHp0 = bb.hp;
         bb.cloneBroken = false;
+        bb.cloneInterrupted = false;
+        bb.cloneSignalActive = true;
       }]];
       for (let i = 0; i < 3; i++) {
         ev.push([0.9 + i * 0.7, (bb, pp) => {
@@ -858,7 +814,7 @@ BOSS_DEFS["central-ai"] = {
             game.particles.push({ x: bb.x + (c.x - bb.x) * t, y: bb.y + (c.y - bb.y) * t, vx: 0, vy: 0, life, max: life, color: "#ff3b6b", size: 5 });
           }
           c.aimA = aim(c, pp);
-          lineHazard(c.x, c.y, c.aimA, 600 * 0.5 + c.r, c.r * 2, { warn: 0.6, active: 0, color: "#ff3b6b", cloneWarn: true });
+          lineHazard(c.x, c.y, c.aimA, 600 * 0.5 + c.r, c.r * 2, { warn: 0.6, active: 0, color: "#ff3b6b", owner: c, cloneWarn: true });
         }]);
         ev.push([1.5 + i * 0.7, () => {
           const c = b.clones[i];
@@ -867,15 +823,16 @@ BOSS_DEFS["central-ai"] = {
         }]);
       }
       return makeAct(4.2, ev, (dt, bb, pp, t) => {
-        if (bb.cloneBroken || t > 1.5 + 2 * 0.7 || bb.hp > bb.cloneHp0 - bb.maxHp * CONFIG.bossGimmick.cloneBreak) return;
+        if (t > 1.5 + 2 * 0.7) { bb.cloneSignalActive = false; return; }
+        if (bb.cloneBroken || !bb.cloneInterrupted && bb.hp > bb.cloneHp0 - bb.maxHp * CONFIG.bossGimmick.cloneBreak) return;
         bb.cloneBroken = true;
         bb.vulnerable = Math.max(bb.vulnerable || 0, 1.5);
         for (const c of bb.clones || []) {
           if (c.dead) continue;
           c.charge = null;
           c.life = Math.min(c.life, 0.5);
+          for (const h of game.hazards) if (h.owner === c && !h.started) h.dead = true;
         }
-        for (const h of game.hazards) if (h.cloneWarn) h.dead = true;
         showBanner("복제 신호 차단!");
         sfx("impact");
       });
@@ -918,16 +875,49 @@ function bossDef(b) {
 }
 
 function patternOk(b, def, name) {
-  return !def.when || !def.when[name] || def.when[name](b, game.player);
+  return !!def.patterns[name] && (!def.when || !def.when[name] || def.when[name](b, game.player));
 }
 
 function pickPattern(b, def) {
-  const all = Object.keys(def.patterns).filter(n => patternOk(b, def, n));
+  const candidates = def.phasePatterns ? def.phasePatterns[b.phase] || [] : Object.keys(def.patterns);
+  const all = candidates.filter(n => patternOk(b, def, n));
   const fresh = all.filter(n => n !== b.lastPattern);
-  const names = fresh.length ? fresh : all.length ? all : Object.keys(def.patterns);
+  const names = fresh.length ? fresh : all;
+  if (!names.length) return null;
   const name = names[Math.floor(Math.random() * names.length)];
   b.lastPattern = name;
   return name;
+}
+
+function staggerBoss(b, duration) {
+  b.stagger = Math.max(b.stagger || 0, duration);
+  b.vulnerable = Math.max(b.vulnerable || 0, duration);
+  b.act = null;
+  b.act2 = null;
+  b.queue = [];
+  b.windup = 0;
+  b.idle = 0.2;
+  b.invulnerable = false;
+  b.cloneSignalActive = false;
+}
+
+function advanceBossActions(b, def, dt) {
+  if (!b.act && !b.act2) return false;
+  for (const key of ["act", "act2"]) {
+    const act = b[key];
+    if (act && stepAct(act, dt, b, game.player) && b[key] === act) b[key] = null;
+    if (b.stagger > 0) return true;
+  }
+  if (b.act || b.act2) return true;
+  while (b.queue && b.queue.length) {
+    const name = b.queue.shift();
+    if (!patternOk(b, def, name)) continue;
+    b.act = def.patterns[name](b);
+    b.lastPattern = name;
+    return true;
+  }
+  b.idle = def.idle[Math.min(b.phase, def.idle.length - 1)];
+  return true;
 }
 
 function phaseShift(b, def) {
@@ -1024,20 +1014,19 @@ function updateBoss(dt) {
   syncBossParts();
   b.vulnerable = Math.max(0, (b.vulnerable || 0) - dt);
   b.armorOpen = Math.max(0, (b.armorOpen || 0) - dt);
+  const staggered = b.stagger > 0;
   b.stagger = Math.max(0, (b.stagger || 0) - dt);
   b.contactCd = (b.contactCd || 0) - dt;
-  if (!b.stagger && dist(b, p) < b.r + p.r && b.contactCd <= 0) {
+  if (!staggered && dist(b, p) < b.r + p.r && b.contactCd <= 0) {
     b.contactCd = 0.8;
     hitTarget(p, CONFIG.boss.contactDamage);
   }
   updateHazards(dt);
   updateShots(dt);
   updateClones(dt);
+  if (staggered) return;
   if (!b.entered) {
-    if (b.y < CONFIG.boss.enterY) {
-      b.y += 140 * dt;
-      return;
-    }
+    if (b.y < CONFIG.boss.enterY) { b.y += 140 * dt; return; }
     b.entered = true;
   }
   if (!b.started) {
@@ -1047,13 +1036,12 @@ function updateBoss(dt) {
   const ratio = b.hp / b.maxHp;
   if (b.phase < def.phases.length && ratio <= def.phases[b.phase]) {
     b.phase++;
+    b.cloneSignalActive = false;
     b.act = null;
     b.act2 = null;
     b.queue = [];
     b.idle = 1.2;
     b.windup = 0;
-    b.busy = false;
-    b.stagger = 0;
     const trKey = b.phase === 1 ? "trans-" : b.phase === 2 ? "trans3-" : "";
     if (trKey && SPRITES[trKey + b.kind]) {
       startBossTransition(b, trKey);
@@ -1062,28 +1050,7 @@ function updateBoss(dt) {
     phaseShift(b, def);
   }
   if (def.update) def.update(b, dt);
-  if (b.stagger > 0) {
-    b.windup = 0;
-    return;
-  }
-  if (b.act2 && stepAct(b.act2, dt, b, p)) b.act2 = null;
-  if (b.act && stepAct(b.act, dt, b, p)) b.act = null;
-  if (b.act || b.act2) return;
-  if (b.queue && b.queue.length) {
-    const next = b.queue.shift();
-    if (patternOk(b, def, next)) {
-      b.act = def.patterns[next](b);
-      b.lastPattern = next;
-      b.idle = 0;
-      return;
-    }
-    b.queue = [];
-    b.idle = def.idle[Math.min(b.phase, def.idle.length - 1)];
-  }
-  if (b.busy) {
-    b.busy = false;
-    b.idle = def.idle[Math.min(b.phase, def.idle.length - 1)];
-  }
+  if (advanceBossActions(b, def, dt)) return;
   b.idle -= dt;
   const d = dist(b, p);
   if (!def.still) {
@@ -1092,50 +1059,28 @@ function updateBoss(dt) {
     b.x = clamp(b.x, b.r, W - b.r);
     b.y = clamp(b.y, b.r, H - b.r);
   }
-  if (b.idle <= 0) startBossPattern(b, def);
-}
-
-function startBossPattern(b, def) {
-  b.safeZones = [];
-  b.busy = true;
-  b.combo = null;
-  const ok = n => patternOk(b, def, n);
-  const listed = def.phasePatterns ? def.phasePatterns[b.phase].filter(ok) : null;
-  const name = listed ? (listed.length ? listed[Math.floor(Math.random() * listed.length)] : def.phasePatterns[b.phase][0]) : pickPattern(b, def);
-  const pairs = def.pairs && b.phase > 0 ? def.pairs.filter(([a, c, how]) => ok(a) && (how !== "both" || ok(c))) : [];
-  const link = def.links && def.links[b.phase] && def.links[b.phase][name];
-  const combos = def.combos2 && b.phase > 0 ? def.combos2.filter(([a, c]) => ok(a) && ok(c)) : [];
-  if (pairs.length && Math.random() < 0.7) {
-    const [a, c, how] = pairs[Math.floor(Math.random() * pairs.length)];
-    b.combo = [a, c];
-    b.act = def.patterns[a](b);
-    if (how === "both") b.act2 = def.patterns[c](b);
-    else b.queue = [c];
-    b.lastPattern = how === "both" ? a : c;
-  } else if (link && ok(link)) {
-    b.combo = [name, link];
-    b.act = def.patterns[name](b);
-    b.act2 = def.patterns[link](b);
-    b.lastPattern = name;
-  } else if (combos.length) {
-    const pair = combos[Math.floor(Math.random() * combos.length)];
-    b.combo = pair;
-    b.act = def.patterns[pair[0]](b);
-    b.act2 = def.patterns[pair[1]](b);
-    b.lastPattern = pair[0];
-  } else {
-    b.act = def.patterns[name](b);
+  if (b.idle <= 0) {
+    b.safeZones = [];
+    const name = pickPattern(b, def);
+    if (!name) { b.idle = 0.4; return; }
+    if (def.onPattern) def.onPattern(b, name);
+    const pairs = def.pairs && b.phase > 0 ? def.pairs.filter(([x, y]) => patternOk(b, def, x) && patternOk(b, def, y)) : [];
+    const combos = def.combos2 && b.phase > 0 ? def.combos2.filter(pair => pair.every(n => patternOk(b, def, n))) : [];
+    const link = def.links && def.links[b.phase] && def.links[b.phase][name];
+    if (pairs.length && Math.random() < 0.7) {
+      const [x, y, how] = pairs[Math.floor(Math.random() * pairs.length)];
+      b.act = def.patterns[x](b);
+      if (how === "both") b.act2 = def.patterns[y](b); else b.queue = [y];
+    } else if (link && patternOk(b, def, link)) {
+      b.act = def.patterns[name](b);
+      b.act2 = def.patterns[link](b);
+    } else if (combos.length) {
+      const pair = combos[Math.floor(Math.random() * combos.length)];
+      b.act = def.patterns[pair[0]](b);
+      if (pair.includes("burn") && pair.includes("crush")) b.queue = [pair[1]];
+      else b.act2 = def.patterns[pair[1]](b);
+    } else b.act = def.patterns[name](b);
   }
-}
-
-function staggerBoss(b, time) {
-  b.act = null;
-  b.act2 = null;
-  b.queue = [];
-  b.windup = 0;
-  b.busy = true;
-  b.stagger = Math.max(b.stagger || 0, time);
-  b.vulnerable = Math.max(b.vulnerable || 0, time);
 }
 
 function drawHazard(h) {
@@ -1276,40 +1221,66 @@ function addBossPart(b, part, o) {
 function syncBossParts() {
   for (const e of game.enemies) {
     if (e.type !== "part" || e.fixed || !e.owner) continue;
-    e.x = e.owner.x + e.ox;
-    e.y = e.owner.y + e.oy;
+    const a = [0, Math.PI, Math.PI / 2, -Math.PI / 2][e.owner.dir || 0];
+    e.x = e.owner.x + e.ox * Math.cos(a) - e.oy * Math.sin(a);
+    e.y = e.owner.y + e.ox * Math.sin(a) + e.oy * Math.cos(a);
   }
 }
 
-function bossSprayed(b) {
-  if (b.kind !== "chemical-factory") return;
-  if (!(b.dilute > 0)) {
-    addText(b.x, b.y - b.r - 20, "약품 희석", "#9fd8c0");
+function tankStrength(b, id) {
+  const tank = game.enemies.find(e => e.owner === b && e.tankId === id && !e.dead);
+  return tank ? tank.strength : 1;
+}
+
+function bossSprayed(target, dt) {
+  if (target.part === "furnace" && target.owner && !target.owner.furnaceBroken) {
+    target.owner.furnaceTemp = Math.max(0, (target.owner.furnaceTemp || 0) - CONFIG.bossGimmick.heatCooling * dt);
+    return;
   }
-  b.dilute = CONFIG.bossGimmick.chemDiluteTime;
+  if (!target.tankId || !target.owner || target.owner.kind !== "chemical-factory") return;
+  const previous = target.strength;
+  target.strength = Math.max(0, target.strength - dt / CONFIG.bossGimmick.tankNeutralizeTime);
+  target.washDelay = CONFIG.bossGimmick.tankRecoverDelay;
+  if (previous > 0 && target.strength === 0) addText(target.x, target.y - 30, "약품 중화", "#9fd8c0");
 }
 
-function furnaceHit(c) {
+function blockIntoFurnace(c) {
   const b = game.boss;
-  if (c.look !== "block" || !b || b.dead || b.kind !== "steel-factory" || b.transition || b.furnaceBroken) return null;
-  const f = game.enemies.find(e => e.type === "part" && e.part === "furnace" && e.owner === b && !e.dead && e.hp > 0);
-  return f && dist(c, f) <= CONFIG.cube.throwRadius + f.r ? f : null;
-}
-
-function blockIntoFurnace(c, dmg) {
-  const b = game.boss;
+  if (c.look !== "block" || !b || b.dead || b.furnaceBroken || b.kind !== "steel-factory" || b.transition) return null;
+  syncBossParts();
+  const part = game.enemies.find(e => e.owner === b && e.part === "furnace" && !e.dead && e.hp > 0 && dist(c, e) <= c.r + e.r);
+  if (!part) return null;
   const k = CONFIG.bossGimmick;
-  damageEnemy(b, dmg * (k.blockMul - 1), "scrapThrow");
+  const damage = c.dmg || CONFIG.cube.throwDamage;
+  damageEnemy(part, damage, "scrapThrow");
+  damageEnemy(b, damage * k.blockMul, "scrapThrow", { ignoreVulnerability: true });
   staggerBoss(b, k.blockStagger);
-  b.idle = 0;
   showBanner("용광로 직격 · 경직!");
-  burst(b.x, b.y, "#ff9a3c", 24, 260);
+  burst(part.x, part.y, "#ff9a3c", 24, 260);
+  return { boss: b, part };
 }
 
 function drawBossPart(e) {
+  if (e.tankId) {
+    ctx.save();
+    ctx.strokeStyle = e.tankId === "purple" ? "#bd8ae3" : e.tankId === "green" ? "#a6d77b" : "#77cbd9";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.globalAlpha = 0.2 + e.strength * 0.5;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center";
+    ctx.font = "bold 11px " + FONT;
+    ctx.fillText(Math.round(e.strength * 100) + "%", e.x, e.y + 4);
+    ctx.restore();
+    return;
+  }
   const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
   ctx.save();
-  if (e.part === "powerbox") {
+  if (e.part.startsWith("powerbox")) {
     ctx.fillStyle = e.flash > 0 ? "#ffffff" : "#3a3f4a";
     ctx.fillRect(e.x - 20, e.y - 24, 40, 48);
     ctx.strokeStyle = "#1e1c21";
@@ -1343,7 +1314,129 @@ function drawBossPart(e) {
   ctx.font = `bold 12px ${FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
-  ctx.fillText(e.name + (e.cleanerOnly ? " · 청소 로봇만" : ""), e.x, e.y - (e.part === "powerbox" ? 34 : e.r + 10));
+  ctx.fillText(e.name + (e.cleanerOnly ? " · 청소 로봇만" : ""), e.x, e.y - (e.part.startsWith("powerbox") ? 34 : e.r + 10));
   ctx.restore();
   drawHpBar(e.x, e.y + (e.part === "powerbox" ? 30 : e.r + 8), 44, e.hp / e.maxHp);
+}
+
+function captureBossCar(shot) {
+  shot.dead = true;
+  const k = CONFIG.cube;
+  const cube = { kind: "cube", look: "car", x: shot.x, y: shot.y, r: k.radius, hp: k.hp, maxHp: k.hp, life: CONFIG.boss.objectLife, flash: 0, angle: shot.angle || 0, hot: 0 };
+  game.cubes.push(cube);
+  return cube;
+}
+
+function cleanerThreat(h, r, o) {
+  if (h.dead || h.hitsCleaners === false || !(h.damage || h.dps)) return false;
+  const live = h.t >= h.warn;
+  if (live && h.damage && !h.dps && (h.t >= h.warn + h.active || (h.cleanerHits && h.cleanerHits.has(r)))) return false;
+  if (h.shape === "ring") {
+    if (h.gapWidth > 0 && angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.gap) <= h.gapWidth / 2 - 0.1) return false;
+    const d = dist(o, h);
+    return d > h.radius - h.thick / 2 - o.r && d < h.radius + h.thick / 2 + o.r + 140;
+  }
+  if (h.shape === "wall") {
+    if (Math.abs(o.y - h.gapY) < h.gapH / 2 - o.r) return false;
+    const ahead = h.side ? -h.side * (o.x - h.x) : 0;
+    return Math.abs(o.x - h.x) < h.thick / 2 + o.r || (ahead > 0 && ahead < 180);
+  }
+  return hazardHits(h, o);
+}
+
+function cleanerSafeAt(r, x, y) {
+  const o = { x, y, r: r.r + 10 };
+  return !game.hazards.some(h => h.shape !== "flood" && cleanerThreat(h, r, o));
+}
+
+function cleanerPad(r) {
+  const flood = game.hazards.find(h => h.shape === "flood" && !h.dead && h.t < h.warn + h.active);
+  if (!flood) {
+    r.pad = null;
+    return null;
+  }
+  const ok = s => cleanerSafeAt(r, s.x, s.y);
+  if (!r.pad || !flood.safe.includes(r.pad) || !ok(r.pad)) {
+    const list = flood.safe.filter(ok);
+    const from = list.length ? list : flood.safe;
+    r.pad = from.reduce((a, c) => (dist(c, r) < dist(a, r) ? c : a), from[0]);
+  }
+  return r.pad ? { x: r.pad.x, y: r.pad.y, pad: true } : null;
+}
+
+function floodPadOk(b, s, pads, gap) {
+  if (s.x < 100 || s.x > W - 100 || s.y < 120 || s.y > H - 120) return false;
+  if (dist(s, b) < b.r + s.r + 10) return false;
+  if (pads.some(o => dist(o, s) < gap)) return false;
+  if (game.hazards.some(h => !h.dead && h.shape === "circle" && (h.react || h.barrelMark) && dist(h, s) < h.r + s.r)) return false;
+  return !game.bossShots.some(t => t.kind === "barrel" && Math.hypot(t.tx - s.x, t.ty - s.y) < 70 + s.r);
+}
+
+function floodPads(b) {
+  const p = game.player;
+  const r = 80;
+  const warn = 3;
+  const reach = s => dist(p, s) - s.r + p.r * 0.5 <= CONFIG.player.speed * warn * 0.8;
+  const cells = [];
+  for (let x = 140; x <= W - 140; x += 100) for (let y = 160; y <= H - 160; y += 100) cells.push({ x, y, r });
+  cells.sort(() => Math.random() - 0.5);
+  const puddleFree = s => !game.hazards.some(h => !h.dead && h.chem && h.shape === "circle" && dist(h, s) < h.r + s.r);
+  const build = (gap, clean) => {
+    const pads = [];
+    const near = cells.filter(s => reach(s) && floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s)));
+    if (!near.length) return null;
+    pads.push(near[0]);
+    for (const s of cells) {
+      if (pads.length >= 3) break;
+      if (floodPadOk(b, s, pads, gap) && (!clean || puddleFree(s))) pads.push(s);
+    }
+    return pads.length >= 3 ? pads : null;
+  };
+  const safe = build(230, true) || build(180, true) || build(230, false) || build(180, false) || build(120, false);
+  const pads = safe || [{ x: clamp(p.x, 140, W - 140), y: clamp(p.y, 160, H - 160), r }, { x: 140, y: 160, r }, { x: W - 140, y: H - 160, r }];
+  for (const h of game.hazards) {
+    if (h.dead || h.shape !== "circle" || !(h.chem || h.react)) continue;
+    if (pads.some(s => dist(h, s) < h.r + s.r)) h.dead = true;
+  }
+  return pads.map(s => ({ x: s.x, y: s.y, r: s.r }));
+}
+
+function barrierGap(p) {
+  const k = CONFIG.player.speed * 0.8;
+  const edge = Math.min(p.x, W - p.x) - 26 - p.r * 0.6;
+  const time = 0.6 + Math.max(0, edge) / ((W / 2 - 13) / 3);
+  const reach = Math.max(0, k * time + 65 - p.r * 0.6);
+  for (let i = 0; i < 20; i++) {
+    const y = rand(130, H - 130);
+    if (Math.abs(y - p.y) <= reach) return y;
+  }
+  return clamp(p.y, 130, H - 130);
+}
+
+function crushBlocks(b, p, y) {
+  if (!b.combo || !b.combo.includes("crush") || b.crushA === undefined) return false;
+  const w = b.r + 5 + p.r;
+  const reach = CONFIG.player.speed * 0.85;
+  for (let x = 60; x <= W - 60; x += 20) {
+    if (Math.hypot(x - p.x, y - p.y) > reach) continue;
+    const d = Math.abs(-(x - b.x) * Math.sin(b.crushA) + (y - b.y) * Math.cos(b.crushA));
+    const along = (x - b.x) * Math.cos(b.crushA) + (y - b.y) * Math.sin(b.crushA);
+    if (d > w || along < -b.r) return false;
+  }
+  return true;
+}
+
+function burnPlan(b, p, rows) {
+  const rh = H / rows;
+  const pr = clamp(Math.floor(p.y / rh), 0, rows - 1);
+  let list = [];
+  for (let r = 0; r < rows; r++) if (Math.abs(r - pr) <= 3 && !crushBlocks(b, p, (r + 0.5) * rh)) list.push(r);
+  if (!list.length) for (let r = 0; r < rows; r++) if (Math.abs(r - pr) <= 3) list.push(r);
+  const safe = list[Math.floor(Math.random() * list.length)];
+  const path = [];
+  for (let r = pr; r !== safe; r += Math.sign(safe - pr)) path.push(r);
+  const rest = [];
+  for (let r = 0; r < rows; r++) if (r !== safe && !path.includes(r)) rest.push(r);
+  rest.sort(() => Math.random() - 0.5);
+  return { safe, order: rest.concat(path) };
 }

@@ -121,8 +121,9 @@ function drawGuideArt(kind) {
     });
   } else if (kind === "controls") {
     CONTROLS.forEach(([key, desc], i) => {
-      const col = i < 6 ? 0 : 1;
-      const y = 250 + (i % 6) * 40;
+      const rows = Math.ceil(CONTROLS.length / 2);
+      const col = i < rows ? 0 : 1;
+      const y = 235 + (i % rows) * 40;
       const x = col === 0 ? 120 : 620;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";

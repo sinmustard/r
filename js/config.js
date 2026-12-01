@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.21.5";
+const VERSION = "0.21.6";
 
 const CONFIG = {
   width: 1280,
@@ -86,6 +86,12 @@ const CONFIG = {
   bossGimmick: {
     stackKeys: ["molten", "chem", "spark", "leak"],
     furnaceHp: 0.15,
+    heatPerPattern: 20,
+    heatDecay: 2,
+    heatCooling: 45,
+    heatThreshold: 80,
+    heatDamageMul: 1.2,
+    overheatRecover: 1.4,
     furnaceDpsMul: 0.2,
     furnaceTrail: 0.3,
     blockMul: 2,
@@ -96,7 +102,13 @@ const CONFIG = {
     chemDiluteDps: 15,
     reactWarn: 0.8,
     armorOpen: 2.5,
-    cloneBreak: 0.03
+    cloneBreak: 0.03,
+    floodReach: 520,
+    tankNeutralizeTime: 1.2,
+    tankRecoverTime: 6,
+    tankRecoverDelay: 0.5,
+    floodNeutralizedDuration: 0.5,
+    reactionBossDamage: 35
   },
   steelWave: { warn: 1.4, maxRadius: 320, speed: 170, thickness: 18, gapWidth: Math.PI / 3, gapOffset: Math.PI / 3, damage: 35 },
   bossDrawScale: 3.3,
