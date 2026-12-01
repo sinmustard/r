@@ -54,7 +54,8 @@ function cubeImpact(c) {
     if (e.dead || e.held) continue;
     const d = dist(e, c);
     if (d <= k.throwRadius + e.r) {
-      damageEnemy(e, dmg);
+      damageEnemy(e, dmg, "scrapThrow");
+      if (isBossLike(e)) continue;
       e.stun = Math.max(e.stun || 0, CONFIG.claw.stun);
       if (d > 0) {
         e.x += ((e.x - c.x) / d) * 30;

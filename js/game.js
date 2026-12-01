@@ -750,6 +750,7 @@ function damageEnemy(e, amount, source = "") {
   if (e.transition) return;
   amount *= enemyDamageMul(e);
   if (e.miniboss && source === "cleaner") amount *= CONFIG.miniboss.cleanerDamageMul;
+  if (e.miniboss && e.phase > 0 && source === "scrapThrow") amount *= CONFIG.miniboss.phase2ScrapDamageMul;
   e.hp -= amount * (e.vulnerable > 0 ? CONFIG.boss.vulnerableMul : 1);
   e.flash = 0.08;
 }
