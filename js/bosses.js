@@ -456,8 +456,16 @@ function spawnBeltBox(b) {
   const l = lanes[Math.floor(Math.random() * lanes.length)];
   const e = addBossPart(b, "powerbox", { name: "배전함", hp: CONFIG.bossGimmick.powerboxHp * (1 + (game.zone - 1) * 0.3), x: l.dir > 0 ? -24 : W + 24, y: l.y, r: 22, cleanerOnly: true, fixed: true });
   e.dir = l.dir;
+  e.laneIndex = l.i;
+  e.taskStart = game.time || 0;
   e.onDeath = () => {
     b.beltStop = CONFIG.autoBelt.stopTime;
+    b.jobsDone = (b.jobsDone || 0) + 1;
+    for (const h of game.hazards) {
+      if (h.lane) { h.push.x = 0; h.stopped = true; }
+      if (h.laneCarWarn) h.dead = true;
+    }
+    for (const r of game.cleaners) if (!r.dead && r.workTarget === e) { r.workTarget = null; r.taskCompleted = (r.taskCompleted || 0)+1; }
     showBanner("배전함 파괴 · 컨베이어 " + CONFIG.autoBelt.stopTime + "초 정지");
     sfx("explode");
   };
@@ -474,6 +482,9 @@ BOSS_DEFS["auto-factory"] = {
   onStart: b => {
     ensureBelts();
     b.y = CONFIG.autoBelt.bossY;
+    b.jobsDone = 0;
+    b.jobsMissed = 0;
+    b.stoppedTime = 0;
     b.boxTimer = rand(CONFIG.autoBelt.boxEvery[0] * 0.5, CONFIG.autoBelt.boxEvery[0]);
   },
   update: (b, dt) => {
@@ -484,6 +495,7 @@ BOSS_DEFS["auto-factory"] = {
     b.x += Math.sign(dx)*Math.min(Math.abs(dx),speed*dt);
     b.y = k.bossY;
     ensureBelts();
+    b.stoppedTime = (b.stoppedTime || 0) + Math.min(dt,b.beltStop || 0);
     b.beltStop = Math.max(0, (b.beltStop || 0) - dt);
     const on = b.beltStop <= 0;
     for (const h of game.hazards) {
@@ -492,12 +504,14 @@ BOSS_DEFS["auto-factory"] = {
       h.stopped = !on;
       if (on) h.scroll += h.lane * k.speed * dt;
     }
-    const box = game.enemies.find(e => e.type === "part" && e.part === "powerbox" && e.owner === b && !e.dead);
+    const box = game.enemies.find(e => e.type === "part" && e.part === "powerbox" && e.owner === b && !e.dead && e.hp > 0);
     if (box) {
       box.x += box.dir * k.speed * dt;
       if (box.x < -40 || box.x > W + 40) {
         box.dead = true;
         box.noReward = true;
+        b.jobsMissed = (b.jobsMissed || 0) + 1;
+        showBanner("배전함이 지나갔습니다 · 다음 작업 기회를 기다리세요");
       }
     } else if (on) {
       b.boxTimer = (b.boxTimer || 0) - dt;
@@ -522,7 +536,7 @@ BOSS_DEFS["auto-factory"] = {
       const lanes = beltLanes().sort(() => Math.random() - 0.5).slice(0, b.phase > 0 ? 2 : 1);
       const waves = b.phase > 0 ? 2 : 1;
       const ev = [[0, () => {
-        for (const l of lanes) lineHazard(l.dir > 0 ? 0 : W, l.y, l.dir > 0 ? 0 : Math.PI, W, 76, { warn: k.carWarn, active: 0, color: "#ff4b4b" });
+        for (const l of lanes) lineHazard(l.dir > 0 ? 0 : W, l.y, l.dir > 0 ? 0 : Math.PI, W, 76, { warn: k.carWarn, active: 0, color: "#ff4b4b", laneCarWarn: true });
       }]];
       for (let w = 0; w < waves; w++) {
         ev.push([k.carWarn + w * 0.55, bb => {
@@ -1571,4 +1585,28 @@ function burnPlan(b, p, rows) {
   for (let r = 0; r < rows; r++) if (r !== safe && !path.includes(r)) rest.push(r);
   rest.sort(() => Math.random() - 0.5);
   return { safe, order: rest.concat(path) };
+}
+
+function factoryWorkInfo() {
+  const b=game.boss;if(!b || b.dead || b.hp<=0 || b.kind!=="auto-factory")return null;
+  const box=game.enemies.find(e=>e.owner===b&&e.part==="powerbox"&&!e.dead&&e.hp>0);
+  const workers=box?game.cleaners.filter(r=>!r.dead&&r.mode!=="return"&&!r.evading&&r.workTarget===box&&dist(r,box)<=r.r+box.r+r.reach).length:0;
+  return {boss:b,box,workers,progress:box?clamp(1-box.hp/box.maxHp,0,1):0,remaining:box?Math.max(0,(box.dir>0?W+40-box.x:box.x+40)/CONFIG.autoBelt.speed):0};
+}
+
+function factoryWorkText() {
+  const job=factoryWorkInfo();if(!job)return "";
+  const b=job.boss;
+  if(b.beltStop>0)return "컨베이어 정지 "+b.beltStop.toFixed(1)+"초 · 차량 줄 출고 중단 · 재배치 가능";
+  if(job.box)return "배전함 작업 "+Math.round(job.progress*100)+"% · 작업 중 "+job.workers+"대 · 통과까지 "+job.remaining.toFixed(1)+"초";
+  return "다음 배전함까지 "+Math.ceil(Math.max(0,b.boxTimer || 0))+"초 · 설비 로봇은 대기합니다";
+}
+
+function drawFactoryWork() {
+  const info=factoryWorkInfo();if(!info)return;
+  ctx.save();ctx.fillStyle="rgba(10,20,27,0.88)";ctx.fillRect(W/2-258,105,516,40);
+  ctx.fillStyle=info.boss.beltStop>0?"#8ff5d3":"#ffe27a";ctx.textAlign="center";ctx.textBaseline="top";ctx.font="12px "+FONT;
+  ctx.fillText(factoryWorkText(),W/2,109);
+  ctx.fillStyle="#c1ced8";ctx.font="11px "+FONT;
+  ctx.fillText("G 지휘 · 설비 작업은 선택 사항 · 성공 "+(info.boss.jobsDone || 0)+" / 놓침 "+(info.boss.jobsMissed || 0),W/2,128);ctx.restore();
 }

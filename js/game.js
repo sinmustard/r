@@ -792,10 +792,10 @@ function renderCleanerCommand() {
   const now=performance.now();if(panel.last && now-panel.last<200)return;panel.last=now;
   for(const r of panel.selected)if(r.dead||!game.cleaners.includes(r))panel.selected.delete(r);
   const esc=t=>String(t).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;");
-  const rows=game.cleaners.map((r,i)=>r.dead?"":'<button type="button" data-robot="'+i+'" aria-pressed="'+panel.selected.has(r)+'">'+((r.slotIds || [i]).map(n=>n+1).join("+"))+'번 · '+Math.ceil(r.hp)+'/'+Math.ceil(r.maxHp)+' · '+cleanerRoleLabel(r.role)+(r.unassigned?' · 미지정':'')+'<small>'+(r.evading?'대피 중':r.mode==='return'?'회수 중':cleanerOrder(r).target?'목표: '+esc(cleanerOrder(r).target.name || '지정 적'):'역할 수행 중')+'</small></button>').join("");
+  const rows=game.cleaners.map((r,i)=>r.dead?"":'<button type="button" data-robot="'+i+'" aria-pressed="'+panel.selected.has(r)+'">'+((r.slotIds || [i]).map(n=>n+1).join("+"))+'번 · '+Math.ceil(r.hp)+'/'+Math.ceil(r.maxHp)+' · '+cleanerRoleLabel(r.role)+(r.unassigned?' · 미지정':'')+'<small>'+(r.evading?'대피 중':r.mode==='return'?'회수 중':cleanerOrder(r).target?'목표: '+esc(cleanerOrder(r).target.name || '지정 적'):r.role==='facility'?(r.workTarget?'설비 접근 중':'다음 설비 대기'):'역할 수행 중')+'</small></button>').join("");
   const roles=['auto','attack','facility','guard','collect'].map(role=>'<button type="button" data-role="'+role+'">'+cleanerRoleLabel(role)+'</button>').join("");
-  const targets=game.enemies.map((e,i)=>!e.dead&&e.hp>0&&!e.held&&!e.thrown?'<button type="button" data-target="'+i+'">'+esc(e.name || CONFIG.enemies[e.type]?.name || '적')+(e.cleanerOnly?' · 설비':'')+'</button>':'').join("");
-  el.innerHTML='<header><b>청소 로봇 지휘</b><button type="button" data-close="1">닫기 · '+keyLabel('order')+'</button></header><p>이동·전투는 계속됩니다 · 선택 '+panel.selected.size+'대</p><p>출동 '+cleanerCount()+'/'+cleanerLimit()+' · 자동 사출 '+(game.autoEject?'ON':'정지')+' · 대기 '+Math.max(0,game.ejectCooldown).toFixed(1)+'초</p><button type="button" data-all="1">전체 선택</button><div class="cc-robots">'+(rows||'<p>로봇이 없습니다</p>')+'</div><b>1. 역할 변경</b><div class="cc-roles">'+roles+'</div><b>2. 특정 목표 지정</b><div class="cc-targets">'+(targets||'<p>지정할 대상이 없습니다</p>')+'</div><button type="button" data-clear-target="1">목표 해제 · 현재 역할 유지</button>';
+  const targets=game.enemies.map((e,i)=>!e.dead&&e.hp>0&&!e.held&&!e.thrown?'<button type="button" data-target="'+i+'">'+esc(e.name || CONFIG.enemies[e.type]?.name || '적')+(e.cleanerOnly?' · 설비 · '+Math.round((1-e.hp/e.maxHp)*100)+'%':'')+'</button>':'').join("");
+  el.innerHTML='<header><b>청소 로봇 지휘</b><button type="button" data-close="1">닫기 · '+keyLabel('order')+'</button></header><p>이동·전투는 계속됩니다 · 선택 '+panel.selected.size+'대</p><p>출동 '+cleanerCount()+'/'+cleanerLimit()+' · 자동 사출 '+(game.autoEject?'ON':'정지')+' · 대기 '+Math.max(0,game.ejectCooldown).toFixed(1)+'초</p>'+ (typeof factoryWorkText==='function'&&factoryWorkText()?'<p class="cc-factory">'+factoryWorkText()+'</p>':'')+'<button type="button" data-all="1">전체 선택</button><div class="cc-robots">'+(rows||'<p>로봇이 없습니다</p>')+'</div><b>1. 역할 변경</b><div class="cc-roles">'+roles+'</div><b>2. 특정 목표 지정</b><div class="cc-targets">'+(targets||'<p>지정할 대상이 없습니다</p>')+'</div><button type="button" data-clear-target="1">목표 해제 · 현재 역할 유지</button>';
 }
 
 function autoAimTarget() {
@@ -1371,6 +1371,7 @@ function updateCleaners(dt) {
     let tx = null;
     let ty = null;
     const order = cleanerOrder(r);
+    r.workTarget = null;
     const escape = cleanerEscape(r);
     r.evading = !!escape;
     if (escape) {
@@ -1392,6 +1393,7 @@ function updateCleaners(dt) {
       }
     } else {
       const enemy = cleanerTarget(r, sight);
+      r.workTarget = enemy;
       const nearScrap = r.carry < r.carryMax ? nearest(g.scraps, r, c.grabRange) : null;
       if ((order.mode === "auto" || order.mode === "collect") && nearScrap && (!enemy || dist(r, enemy) > dist(r, nearScrap) + 40)) {
         tx = nearScrap.x;
@@ -1409,6 +1411,9 @@ function updateCleaners(dt) {
           tx = enemy.x;
           ty = enemy.y;
         }
+      } else if (order.mode === "facility") {
+        tx = clamp(p.x + (i % 2 ? 80 : -80),r.r,W-r.r);
+        ty = clamp(p.y + 50,r.r,H-r.r);
       } else if (order.mode === "guard") {
         tx = p.x + Math.cos(i * 1.7) * 70;
         ty = p.y + Math.sin(i * 1.7) * 70;
