@@ -754,28 +754,25 @@ BOSS_DEFS.executioner = {
         const nx = b.x + Math.cos(b.crushA) * 760 * dt;
         const ny = b.y + Math.sin(b.crushA) * 760 * dt;
         if (nx < b.r || nx > W - b.r || ny < b.r || ny > H - b.r) {
-          if (!b.crushStop) {
-            b.crushStop = true;
-            game.shake = Math.min(12, game.shake + 8);
-            b.vulnerable = Math.max(b.vulnerable || 0, CONFIG.bossGimmick.armorOpen);
-            b.armorOpen = CONFIG.bossGimmick.armorOpen;
-            showBanner("벽 충돌 · 장갑 개방! 반격하세요");
-            sfx("impact");
-          }
-        } else {
-          b.x = nx;
-          b.y = ny;
+          b.x = clamp(nx, b.r, W - b.r);
+          b.y = clamp(ny, b.r, H - b.r);
+          game.shake = Math.min(12, game.shake + 8);
+          staggerBoss(b, CONFIG.bossGimmick.armorOpen);
+          b.armorOpen = CONFIG.bossGimmick.armorOpen;
+          b.idle = 0;
+          showBanner("벽 충돌 · 장갑 개방! 반격하세요");
+          sfx("impact");
+          return;
         }
+        b.x = nx;
+        b.y = ny;
         hitCleanersNear(b, 45, b.crushCleanerHits);
         if (!b.crushHit && dist(b, p) < b.r + p.r) {
           b.crushHit = true;
           hitTarget(p, 45);
         }
       }
-      if (t >= 2.4) {
-        b.crushStop = false;
-        b.vulnerable = Math.max(b.vulnerable || 0, 0.1);
-      }
+      if (t >= 2.4) b.vulnerable = Math.max(b.vulnerable || 0, 0.1);
     })
   }
 };
@@ -841,7 +838,7 @@ BOSS_DEFS["central-ai"] = {
       securityTiles(0.35, 1.2);
       for (let i = 0; i < 2; i++) {
         const a = Math.random() < 0.5 ? 0 : Math.PI / 2;
-        addHazard({ shape: "rect", x: rand(200, W - 200), y: rand(180, H - 180), angle: a, len: 380, width: 22, warn: 0.6, active: 4, damage: 20, color: "#5ff0c8" });
+        addHazard({ shape: "rect", x: rand(200, W - 200), y: rand(180, H - 180), angle: a, len: 380, width: 22, warn: 0.6, active: 1.9, damage: 20, color: "#5ff0c8" });
       }
     }]]),
     clone: b => {
@@ -854,14 +851,14 @@ BOSS_DEFS["central-ai"] = {
       for (let i = 0; i < 3; i++) {
         ev.push([0.9 + i * 0.7, (bb, pp) => {
           const c = bb.clones[i];
-          if (!c || c.dead) return;
+          if (!c || c.dead || bb.cloneBroken) return;
           for (let k = 0; k < 8; k++) {
             const t = k / 8;
             const life = 0.4;
             game.particles.push({ x: bb.x + (c.x - bb.x) * t, y: bb.y + (c.y - bb.y) * t, vx: 0, vy: 0, life, max: life, color: "#ff3b6b", size: 5 });
           }
           c.aimA = aim(c, pp);
-          lineHazard(c.x, c.y, c.aimA, 600 * 0.5 + c.r, c.r * 2, { warn: 0.6, active: 0, color: "#ff3b6b" });
+          lineHazard(c.x, c.y, c.aimA, 600 * 0.5 + c.r, c.r * 2, { warn: 0.6, active: 0, color: "#ff3b6b", cloneWarn: true });
         }]);
         ev.push([1.5 + i * 0.7, () => {
           const c = b.clones[i];
@@ -878,6 +875,7 @@ BOSS_DEFS["central-ai"] = {
           c.charge = null;
           c.life = Math.min(c.life, 0.5);
         }
+        for (const h of game.hazards) if (h.cloneWarn) h.dead = true;
         showBanner("복제 신호 차단!");
         sfx("impact");
       });
@@ -1291,18 +1289,19 @@ function bossSprayed(b) {
   b.dilute = CONFIG.bossGimmick.chemDiluteTime;
 }
 
-function blockIntoFurnace(c) {
+function furnaceHit(c) {
   const b = game.boss;
-  if (c.look !== "block" || !b || b.dead || b.kind !== "steel-factory" || b.transition) return;
-  if (dist(c, b) > CONFIG.cube.throwRadius + b.r) return;
+  if (c.look !== "block" || !b || b.dead || b.kind !== "steel-factory" || b.transition || b.furnaceBroken) return null;
+  const f = game.enemies.find(e => e.type === "part" && e.part === "furnace" && e.owner === b && !e.dead && e.hp > 0);
+  return f && dist(c, f) <= CONFIG.cube.throwRadius + f.r ? f : null;
+}
+
+function blockIntoFurnace(c, dmg) {
+  const b = game.boss;
   const k = CONFIG.bossGimmick;
-  damageEnemy(b, (c.dmg || CONFIG.cube.throwDamage) * (k.blockMul - 1), "scrapThrow");
-  b.act = null;
-  b.act2 = null;
-  b.queue = [];
-  b.windup = 0;
-  b.idle = k.blockStagger;
-  b.vulnerable = Math.max(b.vulnerable || 0, k.blockStagger);
+  damageEnemy(b, dmg * (k.blockMul - 1), "scrapThrow");
+  staggerBoss(b, k.blockStagger);
+  b.idle = 0;
   showBanner("용광로 직격 · 경직!");
   burst(b.x, b.y, "#ff9a3c", 24, 260);
 }
