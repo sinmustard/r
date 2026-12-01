@@ -1261,54 +1261,50 @@ function drawBeam(b = game.beam, w = (b && b.w) || CONFIG.sludge.width) {
   const length = Math.hypot(b.ex - b.sx, b.ey - b.sy);
   if (length < 1) return;
   const t = performance.now() / 1000;
-  const center = x => Math.sin(x / 23 - t * 18) * w * 0.10 + Math.sin(x / 11 - t * 26) * w * 0.04;
-  const tipLength = Math.min(length * 0.25, w * 3);
-  const tipStart = length - tipLength;
-  const taper = x => {
-    const u = Math.max(0, Math.min(1, (x - tipStart) / tipLength));
-    return 1 - u * u * (3 - 2 * u);
-  };
-  const half = x => w * (0.22 + 0.12 * x / length + Math.sin(x / 17 - t * 22) * 0.06) * taper(x);
   ctx.save();
   ctx.translate(b.sx, b.sy);
   ctx.rotate(Math.atan2(b.ey - b.sy, b.ex - b.sx));
-  ctx.beginPath();
-  for (let i = 0; i <= 80; i++) {
-    const x = i / 80 * length;
-    ctx.lineTo(x, center(x) - half(x));
+  ctx.lineCap = "round";
+  for (let lane = 0; lane < 7; lane++) {
+    const offset = (lane / 6 - 0.5) * w * 0.65;
+    ctx.beginPath();
+    for (let i = 0; i <= 70; i++) {
+      const u = i / 70;
+      const x = u * length;
+      const y = offset * (0.6 + u * 0.4) + Math.sin(x / 27 - t * 17 + lane * 0.8) * w * 0.06;
+      ctx.lineTo(x, y);
+    }
+    const water = ctx.createLinearGradient(0, 0, length, 0);
+    water.addColorStop(0, "rgba(103,139,111,0.65)");
+    water.addColorStop(0.65, "rgba(145,181,153,0.8)");
+    water.addColorStop(1, "rgba(214,232,207,0)");
+    ctx.strokeStyle = water;
+    ctx.lineWidth = w * 0.18;
+    ctx.stroke();
   }
-  for (let i = 80; i >= 0; i--) {
-    const x = i / 80 * length;
-    ctx.lineTo(x, center(x) + half(x));
-  }
-  ctx.closePath();
-  const water = ctx.createLinearGradient(0, 0, length, 0);
-  water.addColorStop(0, "rgba(109,137,73,0.78)");
-  water.addColorStop(tipStart / length, "rgba(109,137,73,0.78)");
-  water.addColorStop(1, "rgba(109,137,73,0)");
-  ctx.fillStyle = water;
-  ctx.fill();
-  for (let i = 0; i < 90; i++) {
-    const u = (i / 90 + t * 1.25) % 1;
+  for (let i = 0; i < 100; i++) {
+    const u = (i / 100 + t * (0.9 + i % 3 * 0.12)) % 1;
     const x = u * length;
     const lane = Math.sin(i * 12.4);
-    const y = center(x) + lane * half(x) * 0.7;
-    const size = (1 + (Math.sin(i * 7.3) + 1) * 0.8) * (0.3 + 0.7 * taper(x));
-    ctx.globalAlpha = taper(x);
-    ctx.fillStyle = i % 4 === 0 ? "rgba(205,221,170,0.8)" : "rgba(145,171,103,0.7)";
+    const y = lane * w * 0.33 + Math.sin(x / 27 - t * 17 + i) * w * 0.06;
+    ctx.globalAlpha = Math.sin(Math.PI * u) * 0.85;
+    ctx.strokeStyle = i % 3 ? "#bfd7bc" : "#eef2db";
+    ctx.lineWidth = 0.8 + (i % 3) * 0.5;
     ctx.beginPath();
-    ctx.ellipse(x, y, size * (1.5 + u), size, Math.sin(x / 23 - t * 18) * 0.2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + 4, y + Math.sin(i) * 1.5, Math.min(length, x + 5 + i % 11), y);
+    ctx.stroke();
   }
-  for (let i = 0; i < 30; i++) {
-    const age = (t * 3 + i * 0.137) % 1;
+  for (let i = 0; i < 65; i++) {
+    const age = (t * 2.1 + i * 0.137) % 1;
     const side = Math.sin(i * 9.7);
-    const x = length - w * 1.7 + age * w * 2;
-    const y = center(length) + side * age * w * 0.45;
-    ctx.globalAlpha = 1 - age;
-    ctx.fillStyle = i % 3 ? "#8ca75e" : "#c1d49a";
+    const start = length - Math.min(length * 0.12, w * 1.5);
+    const x = start + age * (length - start + w * 0.25);
+    const y = side * w * (0.2 + age * 0.35);
+    ctx.globalAlpha = Math.sin(Math.PI * age) * 0.8;
+    ctx.fillStyle = i % 3 ? "#dae6ce" : "#f1f4e3";
     ctx.beginPath();
-    ctx.ellipse(x, y, 1.5 + (1 - age) * 2, 1 + (1 - age), side * 0.6, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 1 + Math.sin(Math.PI * age) * 2.8, 0.8 + Math.sin(Math.PI * age) * 1.5, side * 0.8, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
