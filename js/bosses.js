@@ -473,12 +473,16 @@ BOSS_DEFS["auto-factory"] = {
   pairs: [["laneCars", "dropCars", "both"], ["press", "laneCars", "both"]],
   onStart: b => {
     ensureBelts();
+    b.y = CONFIG.autoBelt.bossY;
     b.boxTimer = rand(CONFIG.autoBelt.boxEvery[0] * 0.5, CONFIG.autoBelt.boxEvery[0]);
   },
   update: (b, dt) => {
     const k = CONFIG.autoBelt;
-    b.x += (W / 2 - b.x) * Math.min(1, dt * 3);
-    b.y += (k.bossY - b.y) * Math.min(1, dt * 3);
+    const speed = k.railSpeed * (b.phase > 0 ? k.railPhase2Mul : 1);
+    const targetX = clamp(game.player.x, k.railMargin, W-k.railMargin);
+    const dx = targetX-b.x;
+    b.x += Math.sign(dx)*Math.min(Math.abs(dx),speed*dt);
+    b.y = k.bossY;
     ensureBelts();
     b.beltStop = Math.max(0, (b.beltStop || 0) - dt);
     const on = b.beltStop <= 0;
@@ -561,6 +565,19 @@ BOSS_DEFS["auto-factory"] = {
 };
 
 function drawBelts() {
+  if (game.boss && game.boss.kind === "auto-factory") {
+    const y = CONFIG.autoBelt.bossY + 42;
+    ctx.save();
+    ctx.fillStyle = "#252b34";
+    for(let x=30;x<W-20;x+=36)ctx.fillRect(x,y-23,12,60);
+    for(const dy of [-13,19]) {
+      ctx.fillStyle="#65727f";ctx.fillRect(20,y+dy,W-40,7);
+      ctx.fillStyle="#a5b3bd";ctx.fillRect(20,y+dy,W-40,2);
+    }
+    ctx.fillStyle="#d4a426";
+    for(const x of [20,W-36])ctx.fillRect(x,y-25,16,63);
+    ctx.restore();
+  }
   for (const h of game.hazards) {
     if (!h.lane || h.dead) continue;
     const top = h.y - h.width / 2;
@@ -1067,7 +1084,7 @@ function updateBossTransition(dt) {
   tr.t += dt;
   const play = a.frameTime * 6;
   const tx = W / 2;
-  const ty = H / 2 - 40;
+  const ty = b.kind === "auto-factory" ? CONFIG.autoBelt.bossY : H / 2 - 40;
   if (tr.t < a.moveTime) {
     const k = tr.t / a.moveTime;
     const e = k * k * (3 - 2 * k);
