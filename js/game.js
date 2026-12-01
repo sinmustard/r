@@ -532,7 +532,7 @@ function useClaw() {
   const p = g.player;
   if (g.held) {
     const e = g.held;
-    const a = p.aim;
+    const a = Math.hypot(mouse.x - e.x, mouse.y - e.y) > 30 ? Math.atan2(mouse.y - e.y, mouse.x - e.x) : p.aim;
     e.held = false;
     e.pull = 0;
     e.thrown = { vx: Math.cos(a) * k.throwSpeed, vy: Math.sin(a) * k.throwSpeed, t: k.throwTime };
@@ -786,9 +786,10 @@ function updateSludge(dt) {
   g.tank = Math.max(0, g.tank - s.drainPerSec * mm("sludge", "cost") * dt);
   g.refillWait = s.refillDelay * mm("sludge", "cooldown");
   if (g.tank <= 0) g.tankLocked = true;
-  const cos = Math.cos(p.aim);
-  const sin = Math.sin(p.aim);
   const nozzle = mechNozzle(p);
+  const aimAt = Math.hypot(mouse.x - nozzle.x, mouse.y - nozzle.y) > 30 ? Math.atan2(mouse.y - nozzle.y, mouse.x - nozzle.x) : p.aim;
+  const cos = Math.cos(aimAt);
+  const sin = Math.sin(aimAt);
   const sx = nozzle.x;
   const sy = nozzle.y;
   const reach = mm("sludge", "range");
