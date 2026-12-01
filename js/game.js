@@ -403,6 +403,7 @@ function setView(v, index) {
 
 function titleBack() {
   if (titleView === "keys") setView("settings", 4);
+  else if (titleView === "aimConfirm") setView("settings", 1);
   else setView("menu");
 }
 
@@ -410,11 +411,17 @@ function titleButtonsFor(view) {
   if (view === "settings") {
     return [
       { label: "소리", slider: true, value: settings.volume, action: () => setVolume(settings.volume > 0 ? 0 : 100) },
-      { label: "오토에임 · " + (settings.autoAim ? "켜짐" : "꺼짐"), action: toggleAutoAim },
+      { label: "오토에임 · " + (settings.autoAim ? "켜짐" : "꺼짐"), action: () => (settings.autoAim ? toggleAutoAim() : setView("aimConfirm", 1)) },
       { label: "화면 흔들림 · " + (settings.shake ? "켜짐" : "꺼짐"), action: () => { settings.shake = !settings.shake; saveSettings(); } },
       { label: "전체 화면 · " + (document.fullscreenElement ? "켜짐" : "꺼짐"), action: toggleFullscreen },
       { label: "키 변경", action: () => setView("keys") },
       { label: "돌아가기", action: () => setView("menu", 3) }
+    ];
+  }
+  if (view === "aimConfirm") {
+    return [
+      { label: "예", action: () => { toggleAutoAim(); setView("settings", 1); } },
+      { label: "아니요", action: () => setView("settings", 1) }
     ];
   }
   if (view === "keys") {
@@ -2417,6 +2424,12 @@ function drawTitle() {
   ctx.fillText("중앙 AI가 인간을 말살하려 한다.", 124, 318);
   ctx.fillText("쓰레기 처리공장이 거대 로봇으로 변신해 맞선다.", 124, 346);
 
+  if (titleView === "aimConfirm") {
+    ctx.fillStyle = "#e8b931";
+    ctx.font = `bold 24px ${FONT}`;
+    ctx.textBaseline = "middle";
+    ctx.fillText("에이 설마? 이거 킬 정도로 어려워요? 진짜로?", 124, 370);
+  }
   if (titleView === "reset") {
     ctx.fillStyle = "#ff9a9a";
     ctx.font = `bold 18px ${FONT}`;
