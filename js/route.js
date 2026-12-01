@@ -140,16 +140,6 @@ function renderRoute() {
     elite: "assets/modules/17.png",
     miniboss: "assets/ui/skills/overclock.png"
   };
-  let lines = "";
-  for (let col = 0; col < count; col++) {
-    for (const from of map.columns[col]) {
-      for (const to of map.columns[col + 1]) {
-        if (to.type !== "boss" && Math.abs(from.row - to.row) > 1) continue;
-        const active = map.visited.includes(from.id) && (map.visited.includes(to.id) || col + 1 === g.step && routeSelectable.includes(to));
-        lines += '<path class="' + (active ? "active" : "") + '" d="M ' + (xAt(col) + 46) + " " + yAt(from.row) + " L " + (xAt(col + 1) - (to.type === "boss" ? 62 : 48)) + " " + yAt(to.row) + '" marker-end="url(#route-arrow)"/>';
-      }
-    }
-  }
   const nodes = map.columns.map((column, col) => column.map(node => {
     const index = routeSelectable.indexOf(node);
     const available = col === g.step && index >= 0;
@@ -164,10 +154,9 @@ function renderRoute() {
   }).join("")).join("");
   routeEl.innerHTML = '<div class="up-panel route-panel graph-panel" role="dialog" aria-label="구역 경로 지도">' +
     routeHeader("구역 " + g.zone + " / " + g.lastZone, "오른쪽의 보스를 향해 이동") +
-    '<p class="map-legend">⚔ 전투　⚙ 강화　☠ 미니보스　◆ 엘리트　→ 연결된 다음 노드로 이동</p>' +
+    '<p class="map-legend">⚔ 전투　⚙ 강화　☠ 미니보스　◆ 엘리트　진행 방향: 왼쪽 → 오른쪽</p>' +
     '<div class="map-scroll"><div class="route-map" style="width:' + (xAt(count) + 80) + 'px">' +
-    '<svg aria-hidden="true" width="100%" height="400"><defs><marker id="route-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#778375"/></marker></defs>' +
-    lines + "</svg>" + nodes + '</div></div><footer>밝게 표시된 다음 노드를 선택하세요 · 숫자 키 1~' + routeChoices.length + "로도 이동</footer></div>";
+    nodes + '</div></div><footer>밝게 표시된 다음 노드를 선택하세요 · 숫자 키 1~' + routeChoices.length + "로도 이동</footer></div>";
   requestAnimationFrame(() => {
     const next = routeEl.querySelector(".map-node.available");
     if (next) next.scrollIntoView({ block: "nearest", inline: "center" });
