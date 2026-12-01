@@ -532,7 +532,7 @@ function useClaw() {
   const p = g.player;
   if (g.held) {
     const e = g.held;
-    const a = Math.atan2(mouse.y - e.y, mouse.x - e.x);
+    const a = p.aim;
     e.held = false;
     e.pull = 0;
     e.thrown = { vx: Math.cos(a) * k.throwSpeed, vy: Math.sin(a) * k.throwSpeed, t: k.throwTime };
@@ -563,10 +563,12 @@ function clawTarget() {
   const p = g.player;
   const reach = k.reach * mm("claw", "range");
   let target = null;
-  let best = k.pickRange;
+  let best = Infinity;
   for (const e of g.enemies.concat(g.cubes)) {
     if (e.dead || e.thrown || e.held || e.hot > 0 || e.type === "boss" || e.type === "clone" || dist(e, p) > reach) continue;
-    const d = Math.hypot(e.x - mouse.x, e.y - mouse.y);
+    const d = dist(e, p);
+    const angle = Math.atan2(e.y - p.y, e.x - p.x) - p.aim;
+    if (Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > k.halfAngle) continue;
     if (d < best) {
       best = d;
       target = e;
@@ -810,12 +812,7 @@ function updateSludge(dt) {
       }
     }
   }
-  for (let i = 0; i < 3; i++) {
-    const t = Math.random();
-    const side = rand(-1, 1) * 90;
-    const life = rand(0.2, 0.4);
-    g.particles.push({ x: sx + (ex - sx) * t, y: sy + (ey - sy) * t, vx: -sin * side + cos * 60, vy: cos * side + sin * 60, life, max: life, color: "#9fb83a", size: rand(2, 4) });
-  }
+
 }
 
 function updateCleaners(dt) {
@@ -1259,65 +1256,35 @@ function drawEnemy(e) {
 
 function drawBeam(b = game.beam, w = (b && b.w) || CONFIG.sludge.width) {
   if (!b) return;
-  const dx = b.ex - b.sx;
-  const dy = b.ey - b.sy;
-  const length = Math.hypot(dx, dy);
+  const length = Math.hypot(b.ex - b.sx, b.ey - b.sy);
   if (length < 1) return;
   const t = performance.now() / 1000;
-  const angle = Math.atan2(dy, dx);
-  const segments = 32;
   ctx.save();
   ctx.translate(b.sx, b.sy);
-  ctx.rotate(angle);
-  ctx.fillStyle = "#586c37";
+  ctx.rotate(Math.atan2(b.ey - b.sy, b.ex - b.sx));
   ctx.beginPath();
-  for (let i = 0; i <= segments; i++) {
-    const u = i / segments;
-    const ripple = Math.sin(u * 35 - t * 23) * 0.10 + Math.sin(u * 71 - t * 31) * 0.06;
-    const half = w * (0.19 + u * 0.29 + ripple);
-    const y = Math.sin(u * 24 - t * 16) * w * 0.06;
-    ctx.lineTo(u * length, y - half);
-  }
-  for (let i = segments; i >= 0; i--) {
-    const u = i / segments;
-    const ripple = Math.sin(u * 39 - t * 25 + 2) * 0.10;
-    const half = w * (0.19 + u * 0.29 + ripple);
-    const y = Math.sin(u * 24 - t * 16) * w * 0.06;
-    ctx.lineTo(u * length, y + half);
-  }
-  ctx.closePath();
+  ctx.roundRect(-w / 2, -w / 2, length + w, w, w / 2);
+  ctx.fillStyle = "#586c37";
   ctx.fill();
-  for (let i = 0; i < 40; i++) {
-    const u = (i / 40 + t * 1.6) % 1;
-    const lane = Math.sin(i * 12.4);
-    const x = u * length;
-    const y = lane * w * (0.10 + u * 0.24) + Math.sin(u * 22 - t * 18) * w * 0.06;
-    ctx.fillStyle = i % 3 === 0 ? "#bdc99a" : "#809856";
+  ctx.clip();
+  for (let lane = -2; lane <= 2; lane++) {
     ctx.beginPath();
-    ctx.ellipse(x, y, 3 + u * 7, 1.5 + u * 2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    for (let i = 0; i <= 40; i++) {
+      const x = i / 40 * (length + w) - w / 2;
+      const y = lane * w * 0.2 + Math.sin(x / 24 - t * 12 + lane) * w * 0.1;
+      ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = lane % 2 ? "#809856" : "#71894d";
+    ctx.lineWidth = w * 0.14;
+    ctx.stroke();
   }
-  for (let i = 0; i < 22; i++) {
-    const age = (t * 2.5 + i * 0.173) % 1;
-    const side = i % 2 === 0 ? 1 : -1;
-    const x = length * (0.2 + (i % 7) / 10) + age * 26;
-    const y = side * w * (0.3 + age * 0.8);
-    ctx.globalAlpha = 1 - age;
-    ctx.fillStyle = "#94a975";
+  for (let i = 0; i < 60; i++) {
+    const u = (i / 60 + t * 0.9) % 1;
+    const x = u * (length + w) - w / 2;
+    const y = Math.sin(i * 12.4) * w * 0.42 + Math.sin(u * 22 - t * 12) * w * 0.06;
+    ctx.fillStyle = i % 3 === 0 ? "#bdc99a" : "#94a975";
     ctx.beginPath();
-    ctx.ellipse(x, y, 2 + age * 2, 2, side * 0.7, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let i = 0; i < 20; i++) {
-    const age = (t * 2 + i * 0.139) % 1;
-    const spread = (i / 19 - 0.5) * Math.PI;
-    const distance = age * w * 1.1;
-    const x = length + Math.cos(spread) * distance;
-    const y = Math.sin(spread) * distance;
-    ctx.globalAlpha = 1 - age;
-    ctx.fillStyle = i % 2 ? "#b6c69a" : "#71894d";
-    ctx.beginPath();
-    ctx.ellipse(x, y, 2 + (1 - age) * 4, 2 + (1 - age) * 2, spread, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 3 + u * 5, 2 + u * 2, Math.sin(u * 12 - t * 8) * 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
@@ -1442,6 +1409,19 @@ function drawClaw() {
     ctx.stroke();
   }
   if (state === "play" && !e && g.clawCooldown <= 0) {
+    const p = g.player;
+    const reach = CONFIG.claw.reach * mm("claw", "range");
+    ctx.save();
+    ctx.fillStyle = "rgba(232,185,49,0.06)";
+    ctx.strokeStyle = "rgba(232,185,49,0.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.arc(p.x, p.y, reach, p.aim - CONFIG.claw.halfAngle, p.aim + CONFIG.claw.halfAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
     const best = clawTarget();
     if (best) {
       ctx.strokeStyle = "rgba(232,185,49,0.7)";
