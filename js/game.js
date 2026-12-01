@@ -25,6 +25,30 @@ const MECH = {
 
 const SPRITES = {};
 
+const FILTERED = new Map();
+
+function filtered(img, filter) {
+  if (!filter || !img || !img.naturalWidth) return img;
+  let byFilter = FILTERED.get(img);
+  if (!byFilter) {
+    byFilter = new Map();
+    FILTERED.set(img, byFilter);
+  }
+  let out = byFilter.get(filter);
+  if (!out) {
+    out = document.createElement("canvas");
+    out.width = img.naturalWidth;
+    out.height = img.naturalHeight;
+    out.naturalWidth = img.naturalWidth;
+    out.naturalHeight = img.naturalHeight;
+    const c = out.getContext("2d");
+    c.filter = filter;
+    c.drawImage(img, 0, 0);
+    byFilter.set(filter, out);
+  }
+  return out;
+}
+
 function loadSprite(name, src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1204,15 +1228,15 @@ function drawBossSprite(e) {
     ctx.shadowBlur = 16 + Math.sin(performance.now() / 120) * 6;
   }
   if (e.alpha) ctx.globalAlpha = e.alpha;
-  if (e.flash > 0) ctx.filter = "brightness(2.2)";
-  else if (e.vulnerable > 0 && Math.floor(performance.now() / 120) % 2 === 0) ctx.filter = "brightness(1.6) saturate(0.6)";
-  else if (e.windup > 0 && Math.floor(performance.now() / 80) % 2 === 0) ctx.filter = "sepia(1) saturate(5) hue-rotate(-25deg)";
+  let fx = "";
+  if (e.flash > 0) fx = "brightness(2.2)";
+  else if (e.vulnerable > 0 && Math.floor(performance.now() / 120) % 2 === 0) fx = "brightness(1.6) saturate(0.6)";
+  else if (e.windup > 0 && Math.floor(performance.now() / 80) % 2 === 0) fx = "sepia(1) saturate(5) hue-rotate(-25deg)";
   if (fr) {
     const fw = fr.img.naturalWidth / fr.cols;
     const fh = fr.img.naturalHeight / fr.rows;
-    ctx.drawImage(fr.img, (fr.i % fr.cols) * fw, Math.floor(fr.i / fr.cols) * fh, fw, fh, -size / 2 + shake, -size / 2, size, size);
-  } else ctx.drawImage(img, -size / 2 + shake, -size / 2, size, size);
-  ctx.filter = "none";
+    ctx.drawImage(filtered(fr.img, fx), (fr.i % fr.cols) * fw, Math.floor(fr.i / fr.cols) * fh, fw, fh, -size / 2 + shake, -size / 2, size, size);
+  } else ctx.drawImage(filtered(img, fx), -size / 2 + shake, -size / 2, size, size);
   ctx.shadowBlur = 0;
   ctx.restore();
 }
@@ -1386,12 +1410,12 @@ function drawPlayer(p = game.player, scale = 1) {
     ctx.shadowColor = "rgba(255,140,40,0.95)";
     ctx.shadowBlur = 18 + Math.sin(performance.now() / 60) * 6;
   }
-  if (p.flash > 0) ctx.filter = "brightness(2.5)";
-  else if (cold) ctx.filter = "grayscale(0.8) brightness(0.8)";
-  for (const [img, leg, dy] of [[SPRITES.legLeft, MECH.legLeft, step], [SPRITES.legRight, MECH.legRight, -step]]) {
+  const fx = p.flash > 0 ? "brightness(2.5)" : cold ? "grayscale(0.8) brightness(0.8)" : "";
+  for (const [leg0, leg, dy] of [[SPRITES.legLeft, MECH.legLeft, step], [SPRITES.legRight, MECH.legRight, -step]]) {
+    const img = filtered(leg0, fx);
     ctx.drawImage(img, (leg[0] - MECH.anchor[0]) * MECH.scale, (leg[1] - MECH.anchor[1]) * MECH.scale + dy, img.width * k, img.height * k);
   }
-  const b = SPRITES.body;
+  const b = filtered(SPRITES.body, fx);
   ctx.save();
   if (p === game.player && state !== "title") {
     const bx = (MECH.body[0] - MECH.anchor[0]) * MECH.scale;

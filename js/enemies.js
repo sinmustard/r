@@ -723,12 +723,27 @@ function drawSheetEnemy(e, d, img) {
   ctx.ellipse(0, e.r * 0.6, e.r * 1.3, e.r * 0.45, 0, 0, Math.PI * 2);
   ctx.fill();
   if (!d.upright && !dirImg) ctx.rotate(e.angle - Math.PI / 2);
-  if (e.flash > 0) ctx.filter = "brightness(2.2)";
-  else if (e.windup > 0 && Math.floor(performance.now() / 90) % 2 === 0) ctx.filter = "sepia(1) saturate(5) hue-rotate(-25deg)";
-  else if (e.vulnerable > 0 && Math.floor(performance.now() / 140) % 2 === 0) ctx.filter = "brightness(1.5)";
-  ctx.drawImage(img, (i % 4) * fw, Math.floor(i / 4) * fh, fw, fh, -size / 2, -size / 2, size, size);
-  ctx.filter = "none";
+  const fx = e.flash > 0 ? "brightness(2.2)" : e.windup > 0 && Math.floor(performance.now() / 90) % 2 === 0 ? "sepia(1) saturate(5) hue-rotate(-25deg)" : e.vulnerable > 0 && Math.floor(performance.now() / 140) % 2 === 0 ? "brightness(1.5)" : "";
+  ctx.drawImage(filtered(img, fx), (i % 4) * fw, Math.floor(i / 4) * fh, fw, fh, -size / 2, -size / 2, size, size);
   ctx.restore();
+}
+
+function drawAlertMark(x, y) {
+  ctx.fillStyle = "#ff4b4b";
+  ctx.fillRect(x - 2, y - 9, 4, 10);
+  ctx.fillRect(x - 2, y + 3, 4, 4);
+}
+
+function drawStunMark(x, y) {
+  ctx.fillStyle = "#ffe27a";
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? 2.4 : 6;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawRelayLinks(e) {
@@ -795,20 +810,8 @@ function drawRobotEnemy(e) {
     ctx.restore();
     if (e.type === "relay") drawRelayLinks(e);
   }
-  if (e.windup > 0 || e.ai === "fuse") {
-    ctx.fillStyle = "#ff4b4b";
-    ctx.font = `bold 18px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText("!", e.x, e.y - e.r - 6);
-  }
-  if (e.stun > 0) {
-    ctx.fillStyle = "#ffe27a";
-    ctx.font = `bold 12px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText("★", e.x + Math.cos(game.time * 8) * 8, e.y - e.r - 4);
-  }
+  if (e.windup > 0 || e.ai === "fuse") drawAlertMark(e.x, e.y - e.r - 14);
+  if (e.stun > 0) drawStunMark(e.x + Math.cos(game.time * 8) * 8, e.y - e.r - 10);
   if (e.hp < e.maxHp) drawHpBar(e.x, e.y + e.r + 6, e.r * 2, e.hp / e.maxHp);
   return true;
 }
@@ -885,10 +888,9 @@ function drawPressMini(e) {
   ctx.ellipse(e.x, e.y, 58 - e.pressHeight * 0.15, 18, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.imageSmoothingEnabled = false;
-  if (e.flash > 0) ctx.filter = "brightness(2)";
   const f = MINI_PRESS_FRAMES[phase][pressFrame(e)];
   const scale = k.size / (img.naturalWidth / 4);
-  ctx.drawImage(img, ...f.source, e.x - f.anchor[0] * scale, e.y - e.pressHeight - f.anchor[1] * scale, f.source[2] * scale, f.source[3] * scale);
+  ctx.drawImage(filtered(img, e.flash > 0 ? "brightness(2)" : ""), ...f.source, e.x - f.anchor[0] * scale, e.y - e.pressHeight - f.anchor[1] * scale, f.source[2] * scale, f.source[3] * scale);
   ctx.restore();
   drawHpBar(e.x, e.y - e.pressHeight - 145, 130, e.hp / e.maxHp);
   ctx.save();
