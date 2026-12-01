@@ -270,6 +270,7 @@ function titleButtonsFor(view) {
   }
   return [
     { label: "게임 시작", action: () => startGame() },
+    { label: "게임 설명", action: () => startGuide(false, true) },
     { label: "튜토리얼", action: () => startGuide(false) },
     { label: "조작법", action: () => setView("controls") },
     { label: "설정", action: () => setView("settings") },
@@ -295,7 +296,7 @@ const titleScene = {
 };
 
 function titleButtonRect(i) {
-  return { x: 120, y: 392 + i * 54, w: 300, h: 44 };
+  return { x: 120, y: 380 + i * 48, w: 300, h: 40 };
 }
 
 function inRect(r, x, y) {

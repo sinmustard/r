@@ -1,4 +1,4 @@
-const guide = { page: 0, required: false };
+const guide = { page: 0, required: false, infoOnly: false };
 const guideIcons = [0, 1, 6, 8, 10].map(i => {
   const img = new Image();
   img.src = "assets/modules/" + i + ".png";
@@ -20,8 +20,8 @@ const GUIDE_PAGES = [
   {
     title: "한 판의 흐름",
     lines: [
-      "갈림길에서 다음 목적지를 2~3개 중 하나 고른다.",
-      "전투 · 정예 전투 · 정비 · 사건 — 6칸을 지나면 구역 보스.",
+      "구역 지도에서 왼쪽부터 연결된 다음 칸을 골라 오른쪽으로 간다.",
+      "전투 · 정예 · 강화 · 미니보스 — " + CONFIG.route.nodesPerZone + "칸을 지나면 구역 보스.",
       "",
       "처음에는 4구역 보스가 최종 보스다.",
       "누적 " + CONFIG.unlockZone5 + "회 클리어하면 5구역 · 중앙 AI가 열린다.",
@@ -52,15 +52,17 @@ function tutorialDone() {
   return store("factory-tutorial") === "1";
 }
 
-function startGuide(required) {
+function startGuide(required, infoOnly = false) {
   guide.page = 0;
   guide.required = required;
+  guide.infoOnly = infoOnly;
   state = "guide";
   mouse.spray = false;
 }
 
 function guideNext() {
   if (guide.page < GUIDE_PAGES.length - 1) guide.page++;
+  else if (guide.infoOnly) goTitle();
   else startTutorial(guide.required);
 }
 
@@ -77,7 +79,7 @@ function drawGuideArt(kind) {
     const m = Object.assign({}, titleScene.mech, { x: cx, y: cy + 40, aim: Math.sin(performance.now() / 900) * 0.4, walk: performance.now() / 1000, moving: true });
     drawPlayer(m, 2.6);
   } else if (kind === "route") {
-    const nodes = [["전투", "#e05252"], ["정예", "#b44ad8"], ["정비", "#e8b931"], ["사건", "#4fa3e0"], ["보스", "#ff6b4b"]];
+    const nodes = [["전투", "#e05252"], ["정예", "#b44ad8"], ["강화", "#e8b931"], ["미니보스", "#f49c42"], ["보스", "#ff6b4b"]];
     const pos = nodes.map((n, i) => ({ x: 800 + (i % 3) * 120, y: 230 + Math.floor(i / 3) * 140 + (i % 2) * 20 }));
     ctx.strokeStyle = "#3a3f4a";
     ctx.lineWidth = 3;
@@ -144,7 +146,7 @@ function drawGuide() {
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#e8b931";
   ctx.font = `bold 16px ${FONT}`;
-  ctx.fillText("튜토리얼 · 안내 " + (guide.page + 1) + " / " + GUIDE_PAGES.length, 120, 110);
+  ctx.fillText((guide.infoOnly ? "게임 설명 " : "튜토리얼 · 안내 ") + (guide.page + 1) + " / " + GUIDE_PAGES.length, 120, 110);
   ctx.fillStyle = "#ffffff";
   ctx.font = `900 48px ${FONT}`;
   ctx.fillText(p.title, 120, 170);
@@ -155,10 +157,10 @@ function drawGuide() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const last = guide.page === GUIDE_PAGES.length - 1;
-  drawPrompt(last ? "스페이스나 클릭으로 연습 전투 시작" : "스페이스나 클릭으로 다음", 610);
+  drawPrompt(last ? (guide.infoOnly ? "스페이스나 클릭으로 시작 화면으로" : "스페이스나 클릭으로 연습 전투 시작") : "스페이스나 클릭으로 다음", 610);
   ctx.font = `14px ${FONT}`;
   ctx.fillStyle = "#6b717c";
-  ctx.fillText((guide.page > 0 ? "← A 이전  ·  " : "") + (last ? "D → 연습 전투" : "D → 다음") + (guide.required ? "" : "  ·  Esc 시작 화면으로"), W / 2, 650);
+  ctx.fillText((guide.page > 0 ? "← A 이전  ·  " : "") + (last ? (guide.infoOnly ? "D → 시작 화면" : "D → 연습 전투") : "D → 다음") + (guide.required ? "" : "  ·  Esc 시작 화면으로"), W / 2, 650);
 }
 
 function tutorialEnemy(type, x, y, opts) {
