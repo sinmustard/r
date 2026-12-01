@@ -88,12 +88,12 @@ function ensureRouteMap() {
   const g = game;
   if (g.routeMap && g.routeMap.zone === g.zone) return;
   const count = CONFIG.route.nodesPerZone;
-  const kinds = ["battle", "upgrade", "elite", "miniboss"];
+  const kinds = ["battle", "upgrade", "elite"];
   const columns = Array.from({ length: count }, (_, col) =>
+    col === count - 1 ? [{ id: col + "-1", type: "miniboss", row: 1 }] :
     Array.from({ length: 3 }, (_, row) => ({
       id: col + "-" + row,
       type: col === 0 ? ["battle", "battle", "upgrade"][row]
-        : col === 2 && row === 1 ? "miniboss"
         : kinds[Math.floor(Math.random() * kinds.length)],
       row
     }))
