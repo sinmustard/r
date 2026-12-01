@@ -1510,11 +1510,26 @@ function drawClaw() {
   const [ax, ay, gx, gy] = MECH.craneFrames[frame];
   const dx = tip.x - sh.x;
   const dy = tip.y - sh.y;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  const len = Math.hypot(gx - ax, gy - ay);
+  const base = CONFIG.claw.armScale;
+  const sc = Math.max(base * 0.6, Math.min(base, dist / len));
+  const extra = Math.max(0, dist - len * sc);
+  const ang = Math.atan2(dy, dx);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.translate(sh.x, sh.y);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.scale(Math.max(1, Math.hypot(dx, dy)) / Math.hypot(gx - ax, gy - ay), 0.18);
+  ctx.rotate(ang);
+  if (extra > 0) {
+    ctx.fillStyle = "#1e1c21";
+    ctx.fillRect(-2, -4, extra + 4, 8);
+    ctx.fillStyle = "#9aa3ad";
+    ctx.fillRect(0, -2.5, extra, 5);
+    ctx.fillStyle = "#e8b931";
+    for (let x = 6; x < extra - 4; x += 14) ctx.fillRect(x, -2.5, 5, 5);
+  }
+  ctx.translate(extra, 0);
+  ctx.scale(sc, sc);
   ctx.rotate(-Math.atan2(gy - ay, gx - ax));
   const cellWidth = SPRITES.crane.width / 4;
   const cellHeight = SPRITES.crane.height / 4;
