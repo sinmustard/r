@@ -944,10 +944,9 @@ function updateCleaners(dt) {
         }
         return;
       }
-    } else if (cleanerEscape(r)) {
-      const esc = cleanerEscape(r);
-      tx = esc.x;
-      ty = esc.y;
+    } else if ((r.esc = cleanerEscape(r))) {
+      tx = r.esc.x;
+      ty = r.esc.y;
     } else {
       const enemy = nearest(g.enemies.filter(e => !e.held && !e.thrown), r, sight);
       const nearScrap = r.carry < r.carryMax ? nearest(g.scraps, r, c.grabRange) : null;

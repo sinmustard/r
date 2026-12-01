@@ -159,30 +159,76 @@ function updateHazards(dt) {
   g.hazards = g.hazards.filter(h => !h.dead);
 }
 
+function cleanerThreat(h, r, o) {
+  if (h.dead || h.hitsCleaners === false || !(h.damage || h.dps)) return false;
+  const live = h.t >= h.warn;
+  if (live && h.damage && !h.dps && (h.t >= h.warn + h.active || (h.cleanerHits && h.cleanerHits.has(r)))) return false;
+  if (h.shape === "ring") {
+    if (h.gapWidth > 0 && angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.gap) <= h.gapWidth / 2 - 0.1) return false;
+    const d = dist(o, h);
+    return d > h.radius - h.thick / 2 - o.r && d < h.radius + h.thick / 2 + o.r + 140;
+  }
+  if (h.shape === "wall") {
+    if (Math.abs(o.y - h.gapY) < h.gapH / 2 - o.r) return false;
+    const ahead = h.side ? -h.side * (o.x - h.x) : 0;
+    return Math.abs(o.x - h.x) < h.thick / 2 + o.r || (ahead > 0 && ahead < 180);
+  }
+  return hazardHits(h, o);
+}
+
+function cleanerSafeAt(r, x, y) {
+  const o = { x, y, r: r.r + 10 };
+  return !game.hazards.some(h => h.shape !== "flood" && cleanerThreat(h, r, o));
+}
+
+function cleanerPad(r) {
+  const flood = game.hazards.find(h => h.shape === "flood" && !h.dead && h.t < h.warn + h.active);
+  if (!flood) {
+    r.pad = null;
+    return null;
+  }
+  const ok = s => cleanerSafeAt(r, s.x, s.y);
+  if (!r.pad || !flood.safe.includes(r.pad) || !ok(r.pad)) {
+    const list = flood.safe.filter(ok);
+    const from = list.length ? list : flood.safe;
+    r.pad = from.reduce((a, c) => (dist(c, r) < dist(a, r) ? c : a), from[0]);
+  }
+  return r.pad ? { x: r.pad.x, y: r.pad.y, pad: true } : null;
+}
+
 function cleanerEscape(r) {
+  const pad = cleanerPad(r);
+  if (pad) return pad;
+  const o = { x: r.x, y: r.y, r: r.r + 14 };
+  const pick = list => list.find(t => cleanerSafeAt(r, t.x, t.y)) || list[0];
   for (const h of game.hazards) {
-    if (h.dead || h.hitsCleaners === false || !(h.damage || h.dps) || h.shape === "ring" || h.shape === "wall") continue;
-    if (h.damage && h.hit && h.t >= h.warn) continue;
-    if (!hazardHits(h, r)) continue;
-    const pad = r.r + 12;
-    if (h.shape === "flood") {
-      const s = h.safe.reduce((a, c) => (dist(c, r) < dist(a, r) ? c : a), h.safe[0]);
-      return s ? { x: s.x, y: s.y } : null;
-    }
-    if (h.shape === "outside") return { x: h.sx + h.sw / 2, y: h.sy + h.sh / 2 };
-    if (h.shape === "circle" || h.shape === "cone") {
+    if (!cleanerThreat(h, r, o)) continue;
+    const pad2 = r.r + 16;
+    const opts = [];
+    const fit = (x, y) => ({ x: clamp(x, r.r, W - r.r), y: clamp(y, r.r, H - r.r) });
+    if (h.shape === "outside") opts.push(fit(h.sx + h.sw / 2, h.sy + h.sh / 2));
+    else if (h.shape === "ring") {
+      const d = Math.max(h.radius + h.thick, dist(r, h));
+      opts.push(fit(h.x + Math.cos(h.gap) * d, h.y + Math.sin(h.gap) * d));
+    } else if (h.shape === "wall") opts.push(fit(r.x, h.gapY));
+    else if (h.shape === "circle" || h.shape === "cone") {
       const d = Math.max(1, dist(r, h));
-      const out = (h.shape === "circle" ? h.r : h.len) + pad;
-      return { x: clamp(h.x + (r.x - h.x) / d * out, r.r, W - r.r), y: clamp(h.y + (r.y - h.y) / d * out, r.r, H - r.r) };
-    }
-    if (h.shape === "rect") {
+      const out = (h.shape === "circle" ? h.r : h.len) + pad2;
+      opts.push(fit(h.x + (r.x - h.x) / d * out, h.y + (r.y - h.y) / d * out));
+    } else if (h.shape === "rect") {
       const c = Math.cos(h.angle);
       const s = Math.sin(h.angle);
       const ly = -(r.x - h.x) * s + (r.y - h.y) * c;
-      const side = ly >= 0 ? 1 : -1;
-      const off = h.width / 2 + pad - Math.abs(ly);
-      return { x: clamp(r.x - s * side * off, r.r, W - r.r), y: clamp(r.y + c * side * off, r.r, H - r.r) };
+      for (const side of ly >= 0 ? [1, -1] : [-1, 1]) {
+        const off = h.width / 2 + pad2 - Math.abs(ly) * side * Math.sign(ly || 1);
+        opts.push(fit(r.x - s * side * off, r.y + c * side * off));
+      }
     }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      opts.push(fit(r.x + Math.cos(a) * 110, r.y + Math.sin(a) * 110));
+    }
+    return pick(opts);
   }
   return null;
 }
