@@ -84,6 +84,28 @@ const SFX_LIB = {
     noise(0.12, 0.25, 700);
   },
   hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
+  creak: () => {
+    tone("sawtooth", 260, 420, 0.12, 0.07);
+    tone("sawtooth", 420, 230, 0.16, 0.07, 0.11);
+    tone("square", 1300, 1100, 0.05, 0.02, 0.05);
+  },
+  clunk: () => {
+    tone("square", 110, 55, 0.08, 0.18);
+    noise(0.07, 0.16, 600);
+    tone("square", 85, 45, 0.1, 0.2, 0.12);
+    noise(0.09, 0.2, 450, 1, 0.12);
+  },
+  squeal: () => {
+    tone("sine", 1700, 2500, 0.22, 0.06);
+    tone("triangle", 1750, 2400, 0.22, 0.04, 0.01);
+    noise(0.2, 0.05, 3200, 6, 0, "bandpass");
+  },
+  latch: () => {
+    noise(0.03, 0.22, 3200, 3, 0, "bandpass");
+    tone("square", 900, 600, 0.03, 0.06);
+    noise(0.04, 0.25, 2200, 3, 0.08, "bandpass");
+    tone("square", 160, 90, 0.08, 0.12, 0.08);
+  },
   stomp: () => {
     tone("square", 95 + Math.random() * 20, 45, 0.09, 0.16);
     noise(0.06, 0.1, 400);

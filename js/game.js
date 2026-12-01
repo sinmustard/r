@@ -1126,6 +1126,11 @@ function updatePlayer(dt) {
   if (keyHeld("down")) dy += 1;
   if (keyHeld("left")) dx -= 1;
   if (keyHeld("right")) dx += 1;
+  if (p.jam > 0) {
+    p.jam -= dt;
+    dx = 0;
+    dy = 0;
+  }
   const len = Math.hypot(dx, dy);
   p.moving = len > 0;
   const st = c.stomp;
@@ -1845,9 +1850,10 @@ function drawPlayer(p = game.player, scale = 1) {
   const bob = stiff ? -(p.stompLift || 0) : -Math.abs(Math.sin(p.walk * 12)) * 1.2 * moving;
   const local = Math.PI / 2;
   const lift = stiff ? 1 + (p.stompLift || 0) * 0.012 - (p.squash || 0) * 0.45 : 1;
+  const jam = p.jam > 0 ? 1 : 0;
   ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(p.aim - Math.PI / 2);
+  ctx.translate(p.x + rand(-2.5, 2.5) * jam, p.y + rand(-2.5, 2.5) * jam);
+  ctx.rotate(p.aim - Math.PI / 2 + rand(-0.06, 0.06) * jam);
   ctx.scale(scale * lift, scale * lift);
   const hot = p === game.player && state !== "title" ? game.overclock > 0 : false;
   const cold = p === game.player && state !== "title" ? game.recoil > 0 : false;
@@ -1894,7 +1900,7 @@ function mechNozzle(p, scale = 1) {
   return mechPoint(p, MECH.shoulder[0] + Math.cos(local) * len, MECH.shoulder[1] + Math.sin(local) * len, scale);
 }
 
-const STOMP_QUIPS = ["쿵", "덜컹", "삐걱", "끼익", "철컥", "쿠웅", "어기적"];
+const STOMP_QUIPS = [["삐걱", "creak"], ["덜컹", "clunk"], ["끼익", "squeal"], ["철컥", "latch"]];
 
 function stompLand(p) {
   p.squash = 0.12;
@@ -1905,7 +1911,19 @@ function stompLand(p) {
     const life = rand(0.25, 0.45);
     game.particles.push({ x: p.x + Math.cos(a) * p.r * 0.7, y: p.y + Math.sin(a) * p.r * 0.7, vx: Math.cos(a) * rand(40, 90), vy: Math.sin(a) * rand(40, 90), life, max: life, color: "#8a8172", size: rand(3, 6) });
   }
-  if (Math.random() < CONFIG.player.stomp.quip) addText(p.x + rand(-24, 24), p.y - 56, STOMP_QUIPS[Math.floor(Math.random() * STOMP_QUIPS.length)], "#9aa3ad");
+  if (p === game.player && Math.random() < CONFIG.player.stomp.quip) jamPlayer(p);
+}
+
+function jamPlayer(p) {
+  const [word, sound] = STOMP_QUIPS[Math.floor(Math.random() * STOMP_QUIPS.length)];
+  p.jam = CONFIG.player.stomp.jam;
+  p.stepT = 0;
+  addText(p.x + rand(-24, 24), p.y - 56, word, "#e8b931");
+  sfx(sound);
+  for (let i = 0; i < 6; i++) {
+    const life = rand(0.3, 0.6);
+    game.particles.push({ x: p.x + rand(-14, 14), y: p.y + rand(-14, 14), vx: rand(-30, 30), vy: rand(-70, -30), life, max: life, color: i % 2 ? "#ffd24d" : "#6b707a", size: rand(2, 5) });
+  }
 }
 
 function updateFacing(p) {
