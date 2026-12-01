@@ -1,11 +1,13 @@
 const routeEl = document.getElementById("route");
 let routeChoices = [];
+let routeSelectable = [];
 let routeEvent = null;
 let routeResult = null;
 
 const NODE_INFO = {
   battle: { name: "전투", tag: "전투", text: "중앙 AI의 작업봇 무리와 싸운다. 처치한 적에게서 고철을 얻는다.", color: "#e05252" },
   elite: { name: "정예 전투", tag: "전투", text: "구역 전용 적이 많고 더 단단하다. 대신 고철을 더 많이 얻는다.", color: "#b44ad8" },
+  miniboss: { name: "미니보스", tag: "미니보스", text: "강화된 구역 전용 기체와 싸운다. 고철 보상이 크다.", color: "#f49c42" },
   event: { name: "사건", tag: "사건", text: "무슨 일이 기다리고 있을지 모른다.", color: "#4fa3e0" },
   upgrade: { name: "강화 구역", tag: "강화", text: "고철로 모듈을 개발하고 카트리지에 장착한다.", color: "#e8b931" },
   boss: { name: "구역 보스", tag: "보스", text: "이 구역을 지키는 중앙 AI의 대형 기체. 쓰러뜨리면 다음 구역으로 간다.", color: "#ff6b3c" }
@@ -82,29 +84,33 @@ function showBanner(text) {
   game.banner = 2;
 }
 
-function makeChoices() {
+function ensureRouteMap() {
   const g = game;
-  const rc = CONFIG.route;
-  if (g.step >= rc.nodesPerZone) return ["boss"];
-  const pool = g.step === 0 ? ["battle", "elite"] : ["battle", "elite", "event", "upgrade"].filter(t => !(t === "upgrade" && g.lastNode === "upgrade"));
-  const weight = { battle: 4, elite: 2, event: 2, upgrade: 2 };
-  const n = Math.min(pool.length, rc.minChoices + Math.floor(Math.random() * (rc.maxChoices - rc.minChoices + 1)));
-  const out = [];
-  while (out.length < n) {
-    const left = pool.filter(t => !out.includes(t));
-    let r = Math.random() * left.reduce((s, t) => s + weight[t], 0);
-    for (const t of left) {
-      r -= weight[t];
-      if (r <= 0) {
-        out.push(t);
-        break;
-      }
-    }
-  }
-  if (!out.includes("battle") && !out.includes("elite")) out[0] = "battle";
-  return out;
+  if (g.routeMap && g.routeMap.zone === g.zone) return;
+  const count = CONFIG.route.nodesPerZone;
+  const kinds = ["battle", "upgrade", "elite", "miniboss"];
+  const columns = Array.from({ length: count }, (_, col) =>
+    Array.from({ length: 3 }, (_, row) => ({
+      id: col + "-" + row,
+      type: col === 0 ? ["battle", "battle", "upgrade"][row]
+        : col === 2 && row === 1 ? "miniboss"
+        : kinds[Math.floor(Math.random() * kinds.length)],
+      row
+    }))
+  );
+  columns.push([{ id: "boss", type: "boss", row: 1 }]);
+  g.routeMap = { zone: g.zone, columns, currentRow: 1, visited: [] };
 }
 
+function makeChoices() {
+  ensureRouteMap();
+  const g = game;
+  const map = g.routeMap;
+  routeSelectable = map.columns[g.step].filter(node =>
+    g.step === 0 || node.type === "boss" || Math.abs(node.row - map.currentRow) <= 1
+  );
+  return routeSelectable.map(node => node.type);
+}
 function openRoute() {
   state = "route";
   mouse.spray = false;
@@ -124,29 +130,61 @@ function routeHeader(cap, title) {
 
 function renderRoute() {
   const g = game;
-  const rc = CONFIG.route;
-  const atBoss = g.step >= rc.nodesPerZone;
-  const track = Array.from({ length: rc.nodesPerZone }, (_, i) => '<i class="' + (i < g.step ? "done" : i === g.step ? "now" : "") + '"></i>').join("") +
-    '<b class="' + (atBoss ? "now" : "") + '">보스</b>';
-  const cards = routeChoices.map((t, i) => {
-    const n = t === "boss" ? Object.assign({}, NODE_INFO.boss, { name: bossInfo().name }) : NODE_INFO[t];
-    return '<button type="button" class="route-card" data-action="pick" data-i="' + i + '" style="--c:' + n.color + '">' +
-      '<span class="num">' + (i + 1) + '</span><span class="tag">' + n.tag + "</span><b>" + n.name + '</b><span class="d">' + n.text + "</span></button>";
-  }).join("");
-  routeEl.innerHTML = '<div class="up-panel route-panel" role="dialog" aria-label="다음 목적지">' +
-    routeHeader("구역 " + g.zone + " / " + g.lastZone + " · " + Math.min(g.step + 1, rc.nodesPerZone) + "번째 칸", atBoss ? "보스가 기다리고 있습니다" : "다음 목적지를 고르세요") +
-    '<div class="route-track">' + track + '</div><div class="route-cards">' + cards + "</div>" +
-    '<footer><span class="rule">' + rc.nodesPerZone + "칸을 지나면 보스와 싸워요 · 숫자 키 1~" + routeChoices.length + "로도 고를 수 있어요</span></footer></div>";
+  const map = g.routeMap;
+  const count = CONFIG.route.nodesPerZone;
+  const xAt = col => 80 + col * 165;
+  const yAt = row => 90 + row * 160;
+  const icons = {
+    battle: "assets/modules/0.png",
+    upgrade: "assets/ui/skills/compress.png",
+    elite: "assets/modules/17.png",
+    miniboss: "assets/ui/skills/overclock.png"
+  };
+  let lines = "";
+  for (let col = 0; col < count; col++) {
+    for (const from of map.columns[col]) {
+      for (const to of map.columns[col + 1]) {
+        if (to.type !== "boss" && Math.abs(from.row - to.row) > 1) continue;
+        const active = map.visited.includes(from.id) && (map.visited.includes(to.id) || col + 1 === g.step && routeSelectable.includes(to));
+        lines += '<path class="' + (active ? "active" : "") + '" d="M ' + (xAt(col) + 35) + " " + yAt(from.row) + " L " + (xAt(col + 1) - 40) + " " + yAt(to.row) + '" marker-end="url(#route-arrow)"/>';
+      }
+    }
+  }
+  const nodes = map.columns.map((column, col) => column.map(node => {
+    const index = routeSelectable.indexOf(node);
+    const available = col === g.step && index >= 0;
+    const visited = map.visited.includes(node.id);
+    const info = node.type === "boss" ? { ...NODE_INFO.boss, name: bossInfo().name } : NODE_INFO[node.type];
+    const src = node.type === "boss" ? "assets/bosses/game/" + bossInfo().sprite + ".png" : icons[node.type];
+    const picture = '<img src="' + src + '" alt="">';
+    return '<button type="button" class="map-node ' + node.type + (available ? " available" : "") + (visited ? " visited" : "") +
+      '" style="left:' + xAt(col) + 'px;top:' + yAt(node.row) + 'px;--c:' + info.color + '" data-action="pick" data-i="' + index + '"' +
+      (available ? "" : " disabled") + ' title="' + info.name + " — " + info.text + '">' + picture +
+      '<b>' + info.name + '</b><small>' + (visited ? "이동 완료" : available ? (index + 1) + " · 이동 가능" : "예정") + "</small></button>";
+  }).join("")).join("");
+  routeEl.innerHTML = '<div class="up-panel route-panel graph-panel" role="dialog" aria-label="구역 경로 지도">' +
+    routeHeader("구역 " + g.zone + " / " + g.lastZone, "오른쪽의 보스를 향해 이동") +
+    '<p class="map-legend">⚔ 전투　⚙ 강화　☠ 미니보스　◆ 엘리트　→ 연결된 다음 노드로 이동</p>' +
+    '<div class="map-scroll"><div class="route-map" style="width:' + (xAt(count) + 120) + 'px">' +
+    '<svg aria-hidden="true" width="100%" height="500"><defs><marker id="route-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#778375"/></marker></defs>' +
+    lines + "</svg>" + nodes + '</div></div><footer>밝게 표시된 다음 노드를 선택하세요 · 숫자 키 1~' + routeChoices.length + "로도 이동</footer></div>";
+  requestAnimationFrame(() => {
+    const next = routeEl.querySelector(".map-node.available");
+    if (next) next.scrollIntoView({ block: "nearest", inline: "center" });
+  });
 }
-
 function pickRoute(i) {
   const g = game;
   const t = routeChoices[i];
   if (!t) return;
+  const node = routeSelectable[i];
+  if (!node) return;
+  game.routeMap.currentRow = node.row;
+  game.routeMap.visited.push(node.id);
   routeEl.hidden = true;
   g.lastNode = t;
   if (t !== "boss") g.step++;
-  if (t === "battle" || t === "elite" || t === "boss") startBattle(t);
+  if (t === "battle" || t === "elite" || t === "miniboss" || t === "boss") startBattle(t);
   else if (t === "upgrade") openUpgrade();
   else if (t === "event") openEvent();
 }
@@ -178,6 +216,16 @@ function startBattle(t) {
     b.queue = [];
     g.boss = b;
     showBanner("보스 등장 · " + info.name);
+  } else if (t === "miniboss") {
+    g.toSpawn = 0;
+    const pool = ENEMY_POOLS[Math.min(5, g.zone)];
+    const enemy = spawnEnemy(pool[0]);
+    enemy.hp *= 4;
+    enemy.maxHp = enemy.hp;
+    enemy.r *= 1.5;
+    enemy.damage *= 1.3;
+    g.minibossReward = 12;
+    showBanner("미니보스 · " + CONFIG.enemies[enemy.type].name);
   } else {
     g.toSpawn = bc.baseCount + g.level * bc.countPerLevel;
     g.spawnTimer = 1;
@@ -187,6 +235,10 @@ function startBattle(t) {
 
 function finishBattle() {
   const g = game;
+  if (g.node === "miniboss" && g.minibossReward) {
+    g.scrap += g.minibossReward;
+    g.minibossReward = 0;
+  }
   if (g.node === "boss" && g.zone >= g.lastZone) {
     g.node = null;
     g.won = true;

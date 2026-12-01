@@ -1364,15 +1364,15 @@ function drawPipeArm(flash) {
 }
 
 function drawPlayer(p = game.player, scale = 1) {
-  const f = p.facing || 1;
   const k = MECH.scale / MECH.spriteScale;
   const moving = p.moving ? 1 : 0;
   const step = Math.sin(p.walk * 12) * 2.2 * moving;
   const bob = -Math.abs(Math.sin(p.walk * 12)) * 1.2 * moving;
-  const local = f === 1 ? p.aim : Math.PI - p.aim;
+  const local = Math.PI / 2;
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.scale(scale * f, scale);
+  ctx.rotate(p.aim - Math.PI / 2);
+  ctx.scale(scale, scale);
   const hot = p === game.player && state !== "title" ? game.overclock > 0 : false;
   const cold = p === game.player && state !== "title" ? game.recoil > 0 : false;
   if (hot) {
@@ -1395,12 +1395,15 @@ function drawPlayer(p = game.player, scale = 1) {
 }
 
 function mechPoint(p, lx, ly, scale = 1) {
-  return { x: p.x + (p.facing || 1) * lx * scale, y: p.y + ly * scale };
+  const angle = p.aim - Math.PI / 2;
+  return {
+    x: p.x + (lx * Math.cos(angle) - ly * Math.sin(angle)) * scale,
+    y: p.y + (lx * Math.sin(angle) + ly * Math.cos(angle)) * scale
+  };
 }
 
 function mechNozzle(p, scale = 1) {
-  const f = p.facing || 1;
-  const local = f === 1 ? p.aim : Math.PI - p.aim;
+  const local = Math.PI / 2;
   const len = MECH.pipeLength + 2;
   return mechPoint(p, MECH.shoulder[0] + Math.cos(local) * len, MECH.shoulder[1] + Math.sin(local) * len, scale);
 }
