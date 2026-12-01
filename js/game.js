@@ -2577,6 +2577,7 @@ function draw() {
     ctx.translate(-b.x, -b.y);
   }
   drawFloor();
+  drawBelts();
   drawPuddles();
   drawMines();
   drawScraps();

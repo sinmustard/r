@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.22";
+const VERSION = "0.22.1";
 
 const CONFIG = {
   width: 1280,
@@ -113,6 +113,7 @@ const CONFIG = {
     floodBulletWarn: 0.9,
     reactionBossDamage: 35
   },
+  autoBelt: { top: 245, bottom: 645, lanes: 4, speed: 90, bossY: 160, boxEvery: [9, 14], stopTime: 8, carSpeed: 420, dropSpeed: 520, carWarn: 0.8 },
   steelWave: { warn: 1.4, maxRadius: 320, speed: 170, thickness: 18, gapWidth: Math.PI / 3, gapOffset: Math.PI / 3, damage: 35 },
   bossDrawScale: 3.3,
   bossAnim: { step: 0.18, minSpeed: 15, moveTime: 0.6, frameTime: 0.15, holdTime: 0.3, zoom: 1.35 },

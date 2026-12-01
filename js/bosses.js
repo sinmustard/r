@@ -433,25 +433,78 @@ BOSS_DEFS["steel-factory"] = {
   }
 };
 
+function beltLanes() {
+  const k = CONFIG.autoBelt;
+  const lh = (k.bottom - k.top) / k.lanes;
+  return Array.from({ length: k.lanes }, (_, i) => ({ i, y: k.top + lh * (i + 0.5), h: lh, dir: i % 2 ? -1 : 1 }));
+}
+
+function ensureBelts() {
+  if (game.hazards.some(h => h.lane && !h.dead)) return;
+  for (const l of beltLanes()) addHazard({ shape: "rect", x: W / 2, y: l.y, angle: 0, len: W, width: l.h, warn: 0, active: 1e9, push: { x: l.dir * CONFIG.autoBelt.speed, y: 0 }, lane: l.dir, laneIndex: l.i, scroll: 0, color: "#262a31" });
+}
+
+function carShot(x, y, angle, speed) {
+  straightShot({ x, y }, angle, speed, "car", 25, s => {
+    burst(s.x, s.y, "#cfd6e0", 10, 160);
+    dropBossObject(s.x, s.y, "car", 0);
+  });
+}
+
+function spawnBeltBox(b) {
+  const lanes = beltLanes();
+  const l = lanes[Math.floor(Math.random() * lanes.length)];
+  const e = addBossPart(b, "powerbox", { name: "배전함", hp: CONFIG.bossGimmick.powerboxHp * (1 + (game.zone - 1) * 0.3), x: l.dir > 0 ? -24 : W + 24, y: l.y, r: 22, cleanerOnly: true, fixed: true });
+  e.dir = l.dir;
+  e.onDeath = () => {
+    b.beltStop = CONFIG.autoBelt.stopTime;
+    showBanner("배전함 파괴 · 컨베이어 " + CONFIG.autoBelt.stopTime + "초 정지");
+    sfx("explode");
+  };
+  if (!b.boxSeen) showBanner("배전함이 컨베이어를 타고 지나갑니다 · 청소 로봇으로 부수세요");
+  b.boxSeen = true;
+  sfx("alarm");
+}
+
 BOSS_DEFS["auto-factory"] = {
   phases: [0.5],
-  idle: [1.3, 0.8],
-  pairs: [["conveyor", "cars", "both"], ["press", "crush", "then"]],
+  idle: [1.3, 0.9],
+  still: true,
+  pairs: [["laneCars", "dropCars", "both"], ["press", "laneCars", "both"]],
   onStart: b => {
-    for (const [part, x, name] of [["powerbox-belt", 90, "컨베이어 배전함"], ["powerbox-cars", W - 90, "차량 배전함"]]) {
-      const e = addBossPart(b, part, { name, hp: CONFIG.bossGimmick.powerboxHp * (1 + (game.zone - 1) * 0.3), x, y: H - 150, r: 22, cleanerOnly: true, fixed: true });
-      e.onDeath = () => {
-        if (part === "powerbox-belt") { b.powerOff = true; for (const h of game.hazards) if (h.belt) h.dead = true; }
-        else b.carsOff = true;
-        showBanner(e.name + " 파괴 · 설비 정지");
-        sfx("explode");
-      };
+    ensureBelts();
+    b.boxTimer = rand(CONFIG.autoBelt.boxEvery[0] * 0.5, CONFIG.autoBelt.boxEvery[0]);
+  },
+  update: (b, dt) => {
+    const k = CONFIG.autoBelt;
+    b.x += (W / 2 - b.x) * Math.min(1, dt * 3);
+    b.y += (k.bossY - b.y) * Math.min(1, dt * 3);
+    ensureBelts();
+    b.beltStop = Math.max(0, (b.beltStop || 0) - dt);
+    const on = b.beltStop <= 0;
+    for (const h of game.hazards) {
+      if (!h.lane) continue;
+      h.push.x = on ? h.lane * k.speed : 0;
+      h.stopped = !on;
+      if (on) h.scroll += h.lane * k.speed * dt;
+    }
+    const box = game.enemies.find(e => e.type === "part" && e.part === "powerbox" && e.owner === b && !e.dead);
+    if (box) {
+      box.x += box.dir * k.speed * dt;
+      if (box.x < -40 || box.x > W + 40) {
+        box.dead = true;
+        box.noReward = true;
+      }
+    } else if (on) {
+      b.boxTimer = (b.boxTimer || 0) - dt;
+      if (b.boxTimer <= 0) {
+        b.boxTimer = rand(k.boxEvery[0], k.boxEvery[1]);
+        spawnBeltBox(b);
+      }
     }
   },
   when: {
-    conveyor: b => !b.powerOff,
-    cars: b => !b.carsOff,
-    crush: (b, p) => dist(b, p) < 420
+    laneCars: b => !(b.beltStop > 0)
   },
   patterns: {
     press: b => {
@@ -460,23 +513,35 @@ BOSS_DEFS["auto-factory"] = {
       for (let i = 0; i < n; i++) ev.push([i * 0.35, (bb, pp) => addHazard({ shape: "circle", x: pp.x, y: pp.y, r: 55, warn: 0.75, active: 0.12, damage: 30, color: "#ffb347" })]);
       return makeAct(n * 0.35 + 1, ev);
     },
-    cars: () => makeAct(1.5, [[0, (b, p) => {
-      const a = aim(b, p);
-      b.carAngles = [a - 0.32, a, a + 0.32];
-      for (const ang of b.carAngles) lineHazard(b.x, b.y, ang, 1400, 34, { warn: 0.7, active: 0 });
-    }], [0.7, b => {
-      if (b.carsOff) return;
-      for (const ang of b.carAngles) {
-        straightShot(b, ang, 380, "car", 25, s => {
-          burst(s.x, s.y, "#cfd6e0", 10, 160);
-          dropBossObject(s.x, s.y, "car", 0);
-        });
+    laneCars: b => {
+      const k = CONFIG.autoBelt;
+      const lanes = beltLanes().sort(() => Math.random() - 0.5).slice(0, b.phase > 0 ? 2 : 1);
+      const waves = b.phase > 0 ? 2 : 1;
+      const ev = [[0, () => {
+        for (const l of lanes) lineHazard(l.dir > 0 ? 0 : W, l.y, l.dir > 0 ? 0 : Math.PI, W, 76, { warn: k.carWarn, active: 0, color: "#ff4b4b" });
+      }]];
+      for (let w = 0; w < waves; w++) {
+        ev.push([k.carWarn + w * 0.55, bb => {
+          if (bb.beltStop > 0) return;
+          for (const l of lanes) carShot(l.dir > 0 ? 18 : W - 18, l.y, l.dir > 0 ? 0 : Math.PI, k.carSpeed);
+        }]);
       }
-    }]]),
-    conveyor: () => makeAct(1.0, [[0, (b, p) => {
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      addHazard({ shape: "rect", x: W / 2, y: p.y, angle: 0, len: W, width: 130, warn: 0.8, active: 4, push: { x: dir * 170, y: 0 }, color: "#6fa8dc", belt: dir });
-    }]]),
+      return makeAct(k.carWarn + waves * 0.55 + 0.8, ev);
+    },
+    dropCars: b => {
+      const k = CONFIG.autoBelt;
+      const n = b.phase > 0 ? 3 : 1;
+      const xs = [];
+      const ev = [];
+      for (let i = 0; i < n; i++) {
+        ev.push([i * 0.45, (bb, pp) => {
+          xs[i] = clamp(pp.x, 40, W - 40);
+          lineHazard(xs[i], 20, Math.PI / 2, H - 20, 80, { warn: k.carWarn, active: 0, color: "#ff4b4b" });
+        }]);
+        ev.push([i * 0.45 + k.carWarn, () => carShot(xs[i], 20, Math.PI / 2, k.dropSpeed)]);
+      }
+      return makeAct((n - 1) * 0.45 + k.carWarn + 1.2, ev);
+    },
     weld: () => makeAct(2.6, [[0, (b, p) => {
       const n = 10;
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -491,21 +556,55 @@ BOSS_DEFS["auto-factory"] = {
         const y = (1 - k) * (1 - k) * b.y + 2 * (1 - k) * k * my + k * k * ey;
         addHazard({ shape: "circle", x: clamp(x, 0, W), y: clamp(y, 0, H), r: 28, warn: 0.9 + i * 0.08, active: 2, dps: 30, color: "#ffd24d", spark: true });
       }
-    }]]),
-    crush: () => makeAct(1.9, [[0, (b, p) => {
-      b.crushA = aim(b, p);
-      b.windup = 0.9;
-      lineHazard(b.x, b.y, b.crushA, 300, b.r * 2 + 120, { warn: 0.9, active: 0.45, damage: 40, color: "#ff4b4b" });
-    }]], (dt, b, p, t) => {
-      b.windup = Math.max(0, b.windup - dt);
-      if (t > 0.9 && t < 1.35) {
-        b.x = clamp(b.x + Math.cos(b.crushA) * 360 * dt, b.r, W - b.r);
-        b.y = clamp(b.y + Math.sin(b.crushA) * 360 * dt, b.r, H - b.r);
-      }
-      if (t >= 1.35) b.vulnerable = Math.max(b.vulnerable || 0, 0.1);
-    })
+    }]])
   }
 };
+
+function drawBelts() {
+  for (const h of game.hazards) {
+    if (!h.lane || h.dead) continue;
+    const top = h.y - h.width / 2;
+    ctx.save();
+    ctx.fillStyle = "#23262c";
+    ctx.fillRect(0, top, W, h.width);
+    ctx.beginPath();
+    ctx.rect(0, top + 6, W, h.width - 12);
+    ctx.clip();
+    const off = ((h.scroll % 48) + 48) % 48;
+    ctx.strokeStyle = "#2f333a";
+    ctx.lineWidth = 6;
+    for (let x = -48 + off; x < W + 48; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, top + h.width);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = h.stopped ? "rgba(255,90,70,0.25)" : "rgba(232,185,49,0.28)";
+    ctx.lineWidth = 5;
+    const step = 96;
+    const aoff = (((h.scroll * 1) % step) + step) % step;
+    for (let x = -step + aoff; x < W + step; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x - h.lane * 12, h.y - 20);
+      ctx.lineTo(x + h.lane * 12, h.y);
+      ctx.lineTo(x - h.lane * 12, h.y + 20);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = "#3a3f4a";
+    ctx.fillRect(0, top, W, 6);
+    ctx.fillRect(0, top + h.width - 6, W, 6);
+    ctx.fillStyle = "#5d646e";
+    for (let x = 12; x < W; x += 40) {
+      ctx.fillRect(x, top + 2, 3, 2);
+      ctx.fillRect(x, top + h.width - 4, 3, 2);
+    }
+    if (h.stopped) {
+      ctx.fillStyle = "rgba(255,80,60,0.06)";
+      ctx.fillRect(0, top, W, h.width);
+    }
+  }
+}
 
 function inChem(x, y) {
   return game.hazards.some(h => h.chem && h.t >= h.warn && h.shape === "circle" && Math.hypot(x - h.x, y - h.y) < h.r);
@@ -1158,19 +1257,6 @@ function drawHazard(h) {
       ctx.stroke();
     }
   }
-  if (h.belt && live) {
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = "#1e1c21";
-    ctx.lineWidth = 4;
-    const off = ((game.time * 120 * h.belt) % 40 + 40) % 40;
-    for (let x = -h.len / 2 + off; x < h.len / 2; x += 40) {
-      ctx.beginPath();
-      ctx.moveTo(x - h.belt * 8, -h.width / 2 + 10);
-      ctx.lineTo(x + h.belt * 8, 0);
-      ctx.lineTo(x - h.belt * 8, h.width / 2 - 10);
-      ctx.stroke();
-    }
-  }
   ctx.restore();
   if (live && (h.molten || h.spark) && Math.random() < 0.15) {
     const life = rand(0.2, 0.4);
@@ -1222,7 +1308,7 @@ function drawShot(s) {
 
 function drawBossTelegraph() {
   const g = game;
-  for (const h of g.hazards) drawHazard(h);
+  for (const h of g.hazards) if (!h.lane) drawHazard(h);
   for (const s of g.bossShots) drawShot(s);
 }
 
