@@ -1262,7 +1262,13 @@ function drawBeam(b = game.beam, w = (b && b.w) || CONFIG.sludge.width) {
   if (length < 1) return;
   const t = performance.now() / 1000;
   const center = x => Math.sin(x / 23 - t * 18) * w * 0.10 + Math.sin(x / 11 - t * 26) * w * 0.04;
-  const half = x => w * (0.22 + 0.12 * x / length + Math.sin(x / 17 - t * 22) * 0.06);
+  const tipLength = Math.min(length * 0.25, w * 3);
+  const tipStart = length - tipLength;
+  const taper = x => {
+    const u = Math.max(0, Math.min(1, (x - tipStart) / tipLength));
+    return 1 - u * u * (3 - 2 * u);
+  };
+  const half = x => w * (0.22 + 0.12 * x / length + Math.sin(x / 17 - t * 22) * 0.06) * taper(x);
   ctx.save();
   ctx.translate(b.sx, b.sy);
   ctx.rotate(Math.atan2(b.ey - b.sy, b.ex - b.sx));
@@ -1276,14 +1282,19 @@ function drawBeam(b = game.beam, w = (b && b.w) || CONFIG.sludge.width) {
     ctx.lineTo(x, center(x) + half(x));
   }
   ctx.closePath();
-  ctx.fillStyle = "rgba(109,137,73,0.78)";
+  const water = ctx.createLinearGradient(0, 0, length, 0);
+  water.addColorStop(0, "rgba(109,137,73,0.78)");
+  water.addColorStop(tipStart / length, "rgba(109,137,73,0.78)");
+  water.addColorStop(1, "rgba(109,137,73,0)");
+  ctx.fillStyle = water;
   ctx.fill();
   for (let i = 0; i < 90; i++) {
     const u = (i / 90 + t * 1.25) % 1;
     const x = u * length;
     const lane = Math.sin(i * 12.4);
     const y = center(x) + lane * half(x) * 0.7;
-    const size = 1 + (Math.sin(i * 7.3) + 1) * 0.8;
+    const size = (1 + (Math.sin(i * 7.3) + 1) * 0.8) * (0.3 + 0.7 * taper(x));
+    ctx.globalAlpha = taper(x);
     ctx.fillStyle = i % 4 === 0 ? "rgba(205,221,170,0.8)" : "rgba(145,171,103,0.7)";
     ctx.beginPath();
     ctx.ellipse(x, y, size * (1.5 + u), size, Math.sin(x / 23 - t * 18) * 0.2, 0, Math.PI * 2);
