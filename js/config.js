@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.20.4";
+const VERSION = "0.20.5";
 
 const CONFIG = {
   width: 1280,
@@ -71,7 +71,7 @@ const CONFIG = {
   },
   battle: { spawnInterval: 0.5, baseCount: 6, countPerLevel: 2, hpPerLevel: 0.08, eliteHp: 1.3, collectTime: 3 },
   unlockZone5: 10,
-  route: { nodesPerZone: 6, minChoices: 2, maxChoices: 3 },
+  route: { nodesPerZone: 4, minChoices: 2, maxChoices: 3 },
   bosses: [
     { name: "철강공장", sprite: "steel-factory", radius: 46 },
     { name: "자동차공장", sprite: "auto-factory", radius: 48 },
