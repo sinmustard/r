@@ -1,7 +1,7 @@
 const BOSS_DEFS = {};
 
 function addHazard(o) {
-  const h = Object.assign({ t: 0, warn: 0, active: 0, damage: 0, dps: 0, color: "#ff4b4b", hit: false, started: false }, o);
+  const h = Object.assign({ t: 0, warn: 0, active: 0, damage: 0, dps: 0, hitsCleaners: true, color: "#ff4b4b", hit: false, started: false }, o);
   game.hazards.push(h);
   return h;
 }
@@ -39,12 +39,18 @@ function hazardHits(h, o) {
   if (h.shape === "rect") return rectHit(h, o, pad);
   if (h.shape === "cone") {
     const d = dist(o, h);
-    return d <= h.len + pad && angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.angle) <= h.spread / 2;
+    const radius = o.r || 0;
+    if (d > h.len + radius) return false;
+    if (d <= radius || angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.angle) <= h.spread / 2) return true;
+    return [-1, 1].some(side => {
+      const a = h.angle + side * h.spread / 2;
+      return distToSegment(o.x, o.y, h.x, h.y, h.x + Math.cos(a) * h.len, h.y + Math.sin(a) * h.len) <= radius;
+    });
   }
   if (h.shape === "ring") {
     const d = dist(o, h);
     if (Math.abs(d - h.radius) > h.thick / 2 + pad) return false;
-    return angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.gap) > h.gapWidth / 2;
+    return h.gapWidth <= 0 || angleDiff(Math.atan2(o.y - h.y, o.x - h.x), h.gap) > h.gapWidth / 2;
   }
   if (h.shape === "flood") return !h.safe.some(s => dist(o, s) < s.r - pad * 0.5);
   if (h.shape === "outside") return o.x < h.sx || o.x > h.sx + h.sw || o.y < h.sy || o.y > h.sy + h.sh;
@@ -65,9 +71,11 @@ function updateHazards(dt) {
       h.dead = true;
       continue;
     }
+    const previousTime = h.t;
     h.t += dt;
     if (h.move) h.move(h, dt);
     const live = h.t >= h.warn;
+    const activeDt = Math.max(0, Math.min(h.t, h.warn + h.active) - Math.max(previousTime, h.warn));
     if (live && !h.started) {
       h.started = true;
       if (h.onStart) h.onStart(h);
@@ -77,18 +85,25 @@ function updateHazards(dt) {
         h.hit = true;
         hitTarget(p, h.damage);
       }
-      if (h.dps) hurtPlayer(h.dps * dt);
+      if (h.dps && activeDt > 0) hurtPlayer(h.dps * activeDt);
       if (h.push) {
         p.x = clamp(p.x + h.push.x * dt, p.r, W - p.r);
         p.y = clamp(p.y + h.push.y * dt, p.r, H - p.r);
       }
     }
-    if (live && h.hitsCleaners && h.damage) {
+    if (live && h.hitsCleaners && (h.damage || h.dps)) {
       if (!h.cleanerHits) h.cleanerHits = new Set();
       for (const r of g.cleaners) {
-        if (r.dead || h.cleanerHits.has(r) || !hazardHits(h, r)) continue;
-        h.cleanerHits.add(r);
-        hitTarget(r, h.damage);
+        if (r.dead || !hazardHits(h, r)) continue;
+        if (h.damage && !h.cleanerHits.has(r)) {
+          h.cleanerHits.add(r);
+          hitTarget(r, h.damage);
+        }
+        if (!r.dead && h.dps && activeDt > 0) {
+          r.hp -= h.dps * activeDt;
+          r.flash = Math.max(r.flash || 0, 0.05);
+          if (r.hp <= 0) hitTarget(r, 0);
+        }
       }
     }
     if (live && h.push) {
@@ -115,6 +130,14 @@ function straightShot(from, angle, speed, kind, damage, onLand, extra) {
   game.bossShots.push(Object.assign({ mode: "line", x: from.x, y: from.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, kind, damage, onLand, r: 16, hit: false, angle }, extra));
 }
 
+function hitCleanersNear(o, damage, hits) {
+  for (const r of game.cleaners) {
+    if (r.dead || hits.has(r) || dist(o, r) >= o.r + r.r) continue;
+    hits.add(r);
+    hitTarget(r, damage);
+  }
+}
+
 function updateShots(dt) {
   const g = game;
   const p = g.player;
@@ -136,6 +159,8 @@ function updateShots(dt) {
         s.hit = true;
         hitTarget(p, s.damage);
       }
+      if (!s.cleanerHits) s.cleanerHits = new Set();
+      hitCleanersNear(s, s.damage, s.cleanerHits);
       if (s.x < s.r || s.x > W - s.r || s.y < s.r || s.y > H - s.r) {
         s.x = clamp(s.x, s.r + 2, W - s.r - 2);
         s.y = clamp(s.y, s.r + 2, H - s.r - 2);
@@ -181,7 +206,7 @@ function chargeSteps(b, count, speed, windup, runTime, damage, recover) {
     const t0 = i * span;
     events.push([t0, (bb, pp) => {
       const a = aim(bb, pp);
-      runs[i] = { a, from: t0 + windup, to: t0 + span, hit: false };
+      runs[i] = { a, from: t0 + windup, to: t0 + span, hit: false, cleanerHits: new Set() };
       bb.windup = windup;
       lineHazard(bb.x, bb.y, a, speed * runTime + bb.r, bb.r * 2, { warn: windup, active: 0, color: "#ff4b4b" });
     }]);
@@ -192,6 +217,7 @@ function chargeSteps(b, count, speed, windup, runTime, damage, recover) {
       if (r && t >= r.from && t < r.to) {
         bb.x = clamp(bb.x + Math.cos(r.a) * speed * dt, bb.r, W - bb.r);
         bb.y = clamp(bb.y + Math.sin(r.a) * speed * dt, bb.r, H - bb.r);
+        hitCleanersNear(bb, damage, r.cleanerHits);
         if (!r.hit && dist(bb, pp) < bb.r + pp.r) {
           r.hit = true;
           hitTarget(pp, damage);
@@ -455,6 +481,7 @@ BOSS_DEFS.executioner = {
       b.crushA = aim(b, p);
       b.windup = 1;
       b.crushHit = false;
+      b.crushCleanerHits = new Set();
       lineHazard(b.x, b.y, b.crushA, 1600, b.r * 2 + 10, { warn: 1, active: 0, color: "#ff4b4b" });
     }]], (dt, b, p, t) => {
       b.windup = Math.max(0, b.windup - dt);
@@ -470,6 +497,7 @@ BOSS_DEFS.executioner = {
           b.x = nx;
           b.y = ny;
         }
+        hitCleanersNear(b, 45, b.crushCleanerHits);
         if (!b.crushHit && dist(b, p) < b.r + p.r) {
           b.crushHit = true;
           hitTarget(p, 45);
@@ -508,6 +536,8 @@ function updateClones(dt) {
       c.x = clamp(c.x + c.charge.vx * dt, c.r, W - c.r);
       c.y = clamp(c.y + c.charge.vy * dt, c.r, H - c.r);
       c.charge.t -= dt;
+      if (!c.charge.cleanerHits) c.charge.cleanerHits = new Set();
+      hitCleanersNear(c, c.damage, c.charge.cleanerHits);
       if (!c.charge.hit && dist(c, p) < c.r + p.r) {
         c.charge.hit = true;
         hitTarget(p, c.damage);
