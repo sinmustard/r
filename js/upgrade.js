@@ -53,7 +53,7 @@ function basePrice(type) {
 function offerPrice(offer) {
   const m = CONFIG.modules;
   if (offer.kind === "boss") return m.bossCost;
-  return Math.max(1, Math.round(basePrice(offer.type) * (offer.kind === "dev" ? m.devMul : m.recMul)));
+  return Math.max(1, Math.round(basePrice(offer.type) * (offer.kind === "dev" ? m.devMul : offer.discounted ? m.recMul : 1)));
 }
 
 function recWeight(o) {
@@ -106,11 +106,11 @@ function makeRecs(kind = "rec") {
   }
   while (out.length < 3 && pool.length) {
     const fresh = pool.filter(o => !out.some(x => x.skill === o.skill));
-    const from = fresh.length ? fresh : pool;
-    let roll = Math.random() * from.reduce((n, o) => n + recWeight(o), 0);
+    const from = kind === "rec" ? pool : fresh.length ? fresh : pool;
+    let roll = Math.random() * from.reduce((n, o) => n + (kind === "rec" ? 1 : recWeight(o)), 0);
     let pick = from[from.length - 1];
     for (const o of from) {
-      roll -= recWeight(o);
+      roll -= kind === "rec" ? 1 : recWeight(o);
       if (roll <= 0) {
         pick = o;
         break;
@@ -119,6 +119,7 @@ function makeRecs(kind = "rec") {
     out.push(pick);
     pool.splice(pool.indexOf(pick), 1);
   }
+  if (kind === "rec" && out.length) out[Math.floor(Math.random() * out.length)].discounted = true;
   return out;
 }
 
@@ -224,7 +225,7 @@ function describe() {
   } else if (t) {
     const problem = offerProblem(t);
     body = '<b class="mi-name">' + moduleName(t.skill, t.type) + '</b><span class="mi-kind">' + (t.type === "special" ? "전용 모듈" : "기본 모듈") + " · 대상 " + cartridgeOf(t.skill).name + "</span>" +
-      '<p class="mi-text">' + moduleText(t.skill, t.type) + '</p><p class="mi-price">가격 고철 <strong>' + offerPrice(t) + "</strong>개" + (t.kind === "dev" ? " (지정 개발 · 기본가 " + basePrice(t.type) + "의 " + CONFIG.modules.devMul + "배)" : t.kind === "boss" ? " (보스 보상)" : " (추천 할인 · 기본가 " + basePrice(t.type) + ")") + "</p>" +
+      '<p class="mi-text">' + moduleText(t.skill, t.type) + '</p><p class="mi-price">가격 고철 <strong>' + offerPrice(t) + "</strong>개" + (t.kind === "dev" ? " (지정 개발 · 기본가 " + basePrice(t.type) + "의 " + CONFIG.modules.devMul + "배)" : t.kind === "boss" ? " (보스 보상)" : t.discounted ? " (할인 · 기본가 " + basePrice(t.type) + ")" : " (기본가)") + "</p>" +
       (problem ? '<p class="mi-bad">' + problem + "</p>" : '<p class="mi-ok">장착할 수 있어요</p>');
   }
   return '<div class="mi-head">' + cart.name + ' <span class="key">' + cart.key + "</span><small>장착 " + used + " / " + CONFIG.modules.slots + "</small></div>" + body;
@@ -250,7 +251,7 @@ function renderUpgrade() {
       '<img class="mt-icon" src="' + moduleIcon(o.skill, o.type) + '" alt="" draggable="false">' +
       '<b class="mt-name">' + moduleName(o.skill, o.type) + "</b>" +
       '<span class="mt-skill"><img src="assets/ui/skills/' + o.skill + '.png" alt="" draggable="false">' + cartridgeOf(o.skill).name + "</span>" +
-      '<span class="mt-price">' + (o.kind !== "dev" ? "<s>" + basePrice(o.type) + "</s> " : "") + (o.kind === "boss" && !offerPrice(o) ? "무료" : "고철 " + offerPrice(o)) + (o.kind === "rec" ? ' <em class="mt-sale">추천 할인</em>' : o.kind === "boss" ? ' <em class="mt-sale">보스 보상</em>' : "") + "</span></button>";
+      '<span class="mt-price">' + (o.discounted || o.kind === "boss" ? "<s>" + basePrice(o.type) + "</s> " : "") + (o.kind === "boss" && !offerPrice(o) ? "무료" : "고철 " + offerPrice(o)) + (o.discounted ? ' <em class="mt-sale">할인</em>' : o.kind === "boss" ? ' <em class="mt-sale">보스 보상</em>' : "") + "</span></button>";
   };
   const shown = offers.slice(first, first + 3);
   let cardsHtml = shown.length ? shown.map(card).join("") : '<div class="mt-empty" style="' + box(MAINT_BOX.empty) + '">추천할 모듈이 없어요</div>';
@@ -283,7 +284,7 @@ function renderUpgrade() {
     '<div class="mt-tabs" style="' + box(MAINT_BOX.tabs) + '">' +
     (maint.mode === "boss"
       ? '<span class="mt-tab on">보스 격파 보상 · 하나를 골라 장착하세요</span>'
-      : '<button type="button" class="mt-tab' + (maint.tab === "rec" ? " on" : "") + '" data-tab="rec">추천 모듈 · 할인</button>' +
+      : '<button type="button" class="mt-tab' + (maint.tab === "rec" ? " on" : "") + '" data-tab="rec">무작위 모듈 · 1개 할인</button>' +
         '<button type="button" class="mt-tab' + (maint.tab === "dev" ? " on" : "") + '" data-tab="dev">지정 개발 · 가격 ' + CONFIG.modules.devMul + "배</button>") +
     "</div>" +
     cardsHtml + board + slotsHtml +

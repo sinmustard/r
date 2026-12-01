@@ -1,4 +1,4 @@
-const VERSION = "0.20.3";
+const VERSION = "0.20.4";
 
 const CONFIG = {
   width: 1280,
