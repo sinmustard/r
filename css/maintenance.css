@@ -1,0 +1,407 @@
+#upgrade {
+  overflow-y: auto;
+  align-items: flex-start;
+  padding: 2vh 0;
+}
+
+.maint {
+  position: relative;
+  aspect-ratio: 1024 / 1536;
+  margin: 0 auto;
+  user-select: none;
+  touch-action: none;
+  color: #e6ecf2;
+}
+
+.maint * {
+  box-sizing: border-box;
+}
+
+.maint button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mt-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.6em;
+  pointer-events: none;
+}
+
+.mt-title {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.4em 0 1em;
+  font-size: 1.5em;
+}
+
+.mt-title b {
+  letter-spacing: 0.08em;
+  color: #ffd36b;
+}
+
+.mt-title b,
+.mt-title span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.mt-title span {
+  font-size: 0.8em;
+}
+
+.mt-title strong {
+  color: #ffd36b;
+  font-size: 1.2em;
+}
+
+.mt-tabs {
+  position: absolute;
+  display: flex;
+  gap: 0.6em;
+}
+
+.mt-tab {
+  flex: 1;
+  background: rgba(20, 26, 34, 0.85);
+  border: 0.1em solid #3d4856;
+  border-radius: 0.4em;
+}
+
+.mt-tab.on {
+  background: rgba(255, 196, 64, 0.2);
+  border-color: #ffc440;
+  color: #ffd36b;
+  font-weight: 700;
+}
+
+.mt-notice {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 1em;
+  text-align: center;
+  font-style: normal;
+  font-size: 0.5em;
+  color: #9fe8b4;
+}
+
+.mt-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3em;
+  padding: 1.2em 0.4em 1em;
+  background: transparent;
+  border: 0.12em solid transparent;
+  border-radius: 0.3em;
+  touch-action: none;
+}
+
+.mt-card .mt-icon {
+  width: 55%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.mt-card .mt-name {
+  font-size: 0.95em;
+  text-align: center;
+}
+
+.mt-card .mt-skill {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 0.7em;
+  color: #9fb0c2;
+}
+
+.mt-card .mt-skill img {
+  width: 1.6em;
+  height: 1.6em;
+}
+
+.mt-card .mt-price {
+  font-size: 0.85em;
+  color: #ffd36b;
+}
+
+.mt-card .mt-price s {
+  color: #8a929c;
+  text-decoration: line-through 0.12em #ff7a6b;
+}
+
+.mt-sale {
+  font-style: normal;
+  font-size: 0.8em;
+  padding: 0.05em 0.35em;
+  border-radius: 0.3em;
+  background: rgba(107, 255, 154, 0.18);
+  color: #6bff9a;
+}
+
+.mt-card.special {
+  box-shadow: inset 0 0 1.2em rgba(180, 140, 255, 0.25);
+}
+
+.mt-card.special .mt-name {
+  color: #d6c2ff;
+}
+
+.mt-card:hover,
+.mt-card.sel {
+  border-color: #ffc440;
+  box-shadow: 0 0 0.6em rgba(255, 196, 64, 0.5);
+}
+
+.mt-card.off {
+  opacity: 0.5;
+}
+
+.mt-arrow {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 26, 34, 0.92);
+  border: 0.12em solid #ffc440;
+  border-radius: 0.4em;
+  color: #ffd36b !important;
+  font-size: 1.1em;
+  z-index: 2;
+}
+
+.mt-arrow:hover:not(:disabled) {
+  background: rgba(255, 196, 64, 0.3);
+}
+
+.mt-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+  border-color: #6f8296;
+}
+
+.mt-pager {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 20, 0.85);
+  border-radius: 1em;
+  font-size: 0.7em;
+  color: #ffd36b;
+}
+
+.mt-empty {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #9fb0c2;
+}
+
+.mt-board {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+  padding: 0 0.5em;
+}
+
+.mt-cart {
+  position: relative;
+  flex: 1;
+  height: 86%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 22, 30, 0.8);
+  border: 0.12em solid #3d4856;
+  border-radius: 0.4em;
+}
+
+.mt-cart img {
+  width: 60%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.mt-cart.cur {
+  border-color: #ffc440;
+  background: rgba(255, 196, 64, 0.18);
+}
+
+.mt-cart.target {
+  box-shadow: 0 0 0.8em #6bff9a;
+  border-color: #6bff9a;
+}
+
+.mt-used {
+  font-size: 0.7em;
+  color: #9fb0c2;
+}
+
+.mt-slot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0.15em solid transparent;
+  border-radius: 0.3em;
+  touch-action: none;
+}
+
+.mt-slot img {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.mt-slot.full:hover {
+  border-color: #6f8296;
+}
+
+.mt-slot.special {
+  border-color: #b48cff;
+}
+
+.mt-slot.drop {
+  border: 0.15em solid #6bff9a;
+  box-shadow: 0 0 0.8em rgba(107, 255, 154, 0.6);
+}
+
+.mt-slot.sel {
+  border-color: #ffc440;
+  box-shadow: 0 0 0.8em rgba(255, 196, 64, 0.6);
+}
+
+.mt-info {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  padding: 0.7em 0.9em;
+  background: transparent;
+  font-size: 0.85em;
+  overflow: hidden;
+}
+
+.mi-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-weight: 700;
+  color: #ffd36b;
+}
+
+.mi-head .key {
+  padding: 0 0.4em;
+  border: 0.08em solid #6f8296;
+  border-radius: 0.3em;
+  font-size: 0.8em;
+  color: #dfe3ea;
+}
+
+.mi-head small {
+  margin-left: auto;
+  font-weight: 400;
+  color: #9fb0c2;
+}
+
+.mi-name {
+  font-size: 1.15em;
+}
+
+.mi-kind {
+  font-size: 0.8em;
+  color: #9fb0c2;
+}
+
+.mi-text,
+.mi-hint {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.mi-hint {
+  color: #9fb0c2;
+}
+
+.mi-price {
+  margin: 0;
+}
+
+.mi-price strong {
+  color: #ffd36b;
+}
+
+.mi-bad {
+  margin: 0;
+  color: #ff7a6b;
+}
+
+.mi-ok {
+  margin: 0;
+  color: #6bff9a;
+}
+
+.mt-recycle {
+  position: absolute;
+  background: transparent;
+  border: 0.15em dashed rgba(224, 176, 168, 0.35);
+  border-radius: 0.3em;
+  color: #e0b0a8;
+}
+
+.mt-recycle.armed {
+  background: rgba(120, 30, 30, 0.6);
+  border: 0.15em solid #ff7a6b;
+  color: #fff;
+}
+
+.mt-go {
+  position: absolute;
+  background: rgba(255, 196, 64, 0.85);
+  border: none;
+  border-radius: 0.5em;
+  color: #1a1408 !important;
+  font-weight: 700;
+  font-size: 1.1em;
+}
+
+.mt-go:hover {
+  background: #ffd36b;
+}
+
+.mt-ghost {
+  position: fixed;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  image-rendering: pixelated;
+  z-index: 20;
+  filter: drop-shadow(0 0 6px #ffc440);
+}
+
+.mt-tabs span.mt-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

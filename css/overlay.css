@@ -1,0 +1,121 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 10, 14, 0.78);
+  font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  color: #dfe3ea;
+  z-index: 10;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.overlay .up-panel {
+  width: min(1180px, 96vw);
+  max-height: 94vh;
+  overflow: auto;
+  background: #12151b;
+  border: 2px solid #3a3f4a;
+  border-radius: 12px;
+  box-shadow: 0 0 0 4px #171a20, 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.overlay header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 16px 22px 18px;
+  background: repeating-linear-gradient(-45deg, #e8b931 0 12px, #171a20 12px 24px) bottom / 100% 6px no-repeat;
+}
+
+.overlay .cap {
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: #e8b931;
+  font-weight: 700;
+}
+
+.overlay h2 {
+  margin: 4px 0 0;
+  font-size: 26px;
+  color: #fff;
+}
+
+.overlay .scrap {
+  font-size: 15px;
+  color: #9aa3ad;
+  text-align: right;
+}
+
+.overlay .scrap b {
+  font-size: 28px;
+  color: #ffe27a;
+  margin-left: 6px;
+}
+
+.overlay .scrap small {
+  display: block;
+  font-size: 12px;
+  color: #ff9a9a;
+  margin-top: 2px;
+}
+
+.overlay h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.overlay h3 small {
+  margin-left: auto;
+  color: #9aa3ad;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.overlay .key {
+  display: inline-block;
+  padding: 2px 7px;
+  background: #e8b931;
+  color: #171a20;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.overlay footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 22px 16px;
+  border-top: 2px solid #262a33;
+}
+
+.overlay .go {
+  padding: 12px 22px;
+  background: #e8b931;
+  color: #171a20;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.overlay .go:hover {
+  background: #ffd24d;
+}
+
+.overlay .scrap .hp {
+  color: #9fd8a0;
+}

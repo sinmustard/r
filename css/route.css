@@ -1,0 +1,143 @@
+.overlay .route-panel {
+  width: min(920px, 94vw);
+}
+
+.overlay .event-option .num {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: #6b717c;
+  font-weight: 800;
+}
+
+.overlay .event-text {
+  padding: 18px 22px 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #cfd6e0;
+}
+
+.overlay .event-text.result {
+  color: #ffe27a;
+}
+
+.overlay .event-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 8px;
+}
+
+.overlay .event-option {
+  position: relative;
+  text-align: left;
+  padding: 14px 40px 14px 16px;
+  background: #171a20;
+  border: 2px solid #2c313b;
+  border-radius: 8px;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.overlay .event-option:hover:not(:disabled) {
+  border-color: #4fa3e0;
+}
+
+.overlay .event-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.overlay .event-option.go-on {
+  background: #e8b931;
+  color: #171a20;
+  border-color: #e8b931;
+  font-weight: 800;
+}
+
+.graph-panel {
+  width: min(1240px,96vw);
+}
+
+.map-legend {
+  color: #c4ccbc;
+  margin: 12px 0;
+  padding: 0 22px;
+  font-size: 14px;
+}
+
+.map-scroll {
+  overflow: auto;
+  padding: 8px 0;
+  max-height: 62vh;
+}
+
+.route-map {
+  position: relative;
+  height: 400px;
+  margin: 0 auto;
+}
+
+.map-node {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  width: 92px;
+  height: 106px;
+  border: 2px solid var(--c);
+  border-radius: 18px;
+  background: #1d2824;
+  color: #e4e7db;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  opacity: .55;
+  padding: 5px;
+}
+
+.map-node b {
+  font-size: 13px;
+}
+
+.map-node small {
+  font-size: 11px;
+}
+
+.map-node.available {
+  opacity: 1;
+  box-shadow: 0 0 0 4px #e8b93133;
+  cursor: pointer;
+}
+
+.map-node.available:hover,
+.map-node.available:focus-visible {
+  outline: 3px solid #f4db77;
+  background: #354037;
+}
+
+.map-node.visited {
+  opacity: .8;
+  border-color: #82bb8c;
+}
+
+.map-node.boss {
+  width: 120px;
+  height: 140px;
+}
+
+.map-node.boss img {
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.map-node img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
