@@ -24,7 +24,6 @@ function sfxInit() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   SFX.ctx = new AC();
-  if (window.speechSynthesis) speechSynthesis.getVoices();
   SFX.master = SFX.ctx.createGain();
   sfxVolume();
   SFX.master.connect(SFX.ctx.destination);
@@ -69,69 +68,6 @@ function noise(dur, vol, freq, q = 1, delay = 0, kind = "lowpass") {
   s.stop(t + dur + 0.02);
 }
 
-function formantVoice(steps, vol, pitch) {
-  const c = SFX.ctx;
-  const t = c.currentTime;
-  const dur = steps[steps.length - 1][0];
-  const o = c.createOscillator();
-  o.type = "sawtooth";
-  o.frequency.setValueAtTime(pitch * 1.08, t);
-  o.frequency.linearRampToValueAtTime(pitch * 1.12, t + dur * 0.4);
-  o.frequency.linearRampToValueAtTime(pitch * 0.86, t + dur);
-  const out = c.createGain();
-  out.gain.setValueAtTime(0.0001, t);
-  out.gain.linearRampToValueAtTime(vol * steps[0][4], t + 0.02);
-  for (const [at, , , , amp] of steps.slice(1)) out.gain.linearRampToValueAtTime(vol * amp, t + at);
-  out.gain.linearRampToValueAtTime(0.0001, t + dur + 0.04);
-  const lip = c.createBiquadFilter();
-  lip.type = "lowpass";
-  lip.Q.value = 0.7;
-  lip.frequency.setValueAtTime(steps[0][5], t);
-  for (const [at, , , , , cut] of steps.slice(1)) lip.frequency.linearRampToValueAtTime(cut, t + at);
-  const bands = [[1, 9, 1], [2, 12, 0.55], [3, 14, 0.25]].map(([k, q, g]) => {
-    const f = c.createBiquadFilter();
-    f.type = "bandpass";
-    f.Q.value = q;
-    f.frequency.setValueAtTime(steps[0][k], t);
-    for (const st of steps.slice(1)) f.frequency.linearRampToValueAtTime(st[k], t + st[0]);
-    const gg = c.createGain();
-    gg.gain.value = g * 3;
-    o.connect(f);
-    f.connect(gg);
-    gg.connect(lip);
-    return f;
-  });
-  lip.connect(out);
-  out.connect(SFX.master);
-  o.start(t);
-  o.stop(t + dur + 0.06);
-  return bands;
-}
-
-function nyamVoice() {
-  const vol = typeof settings === "undefined" ? 1 : settings.volume / 100;
-  const synth = window.speechSynthesis;
-  const voice = synth && synth.getVoices().find(v => /^ko/i.test(v.lang));
-  if (voice) {
-    const u = new SpeechSynthesisUtterance("냠");
-    u.voice = voice;
-    u.lang = voice.lang;
-    u.pitch = 1.8;
-    u.rate = 1.3;
-    u.volume = Math.min(1, vol * 0.6);
-    synth.speak(u);
-    return;
-  }
-  formantVoice([
-    [0.0, 260, 1700, 2600, 0.3, 700],
-    [0.06, 280, 2100, 2900, 0.45, 900],
-    [0.12, 780, 1250, 2600, 1, 3500],
-    [0.22, 760, 1200, 2550, 1, 3500],
-    [0.28, 300, 1000, 2400, 0.4, 600],
-    [0.36, 250, 900, 2300, 0.2, 450]
-  ], 0.2, 290 + Math.random() * 50);
-}
-
 const SFX_LIB = {
   ui: () => tone("square", 660, 880, 0.06, 0.08),
   buy: () => {
@@ -148,7 +84,13 @@ const SFX_LIB = {
     noise(0.12, 0.25, 700);
   },
   hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
-  nyam: nyamVoice,
+  nyam: () => {
+    noise(0.04, 0.3, 2600, 2, 0, "bandpass");
+    tone("square", 620, 200, 0.05, 0.1);
+    noise(0.05, 0.3, 1900, 2, 0.09, "bandpass");
+    tone("square", 520, 160, 0.06, 0.1, 0.09);
+    tone("triangle", 240, 130, 0.09, 0.14, 0.19);
+  },
   creak: () => {
     tone("sawtooth", 260, 420, 0.12, 0.17);
     tone("sawtooth", 420, 230, 0.16, 0.17, 0.11);
