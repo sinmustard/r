@@ -1441,9 +1441,9 @@ function updateCleaners(dt) {
         if (!s.dead && dist(r, s) < r.r + s.r + 4) {
           s.dead = true;
           r.carry++;
-          if (Math.random() < 0.04) {
+          if (Math.random() < 0.12) {
             sfx("nyam");
-            addText(r.x, r.y - 18, "냠", "#cfd6e0");
+            addText(r.x, r.y - 18, "냠", "#ffe27a");
           }
           if (r.carry >= r.carryMax) break;
         }

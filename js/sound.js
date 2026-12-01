@@ -6,7 +6,7 @@ const SFX = {
   loops: {}
 };
 
-const SFX_GAP = { pick: 0.05, hurt: 0.12, impact: 0.06, hit: 0.08, explode: 0.05, ui: 0.03 };
+const SFX_GAP = { nyam: 0.6, pick: 0.05, hurt: 0.12, impact: 0.06, hit: 0.08, explode: 0.05, ui: 0.03 };
 
 function soundOn() {
   return typeof settings === "undefined" || settings.volume > 0;
@@ -68,6 +68,46 @@ function noise(dur, vol, freq, q = 1, delay = 0, kind = "lowpass") {
   s.stop(t + dur + 0.02);
 }
 
+function mouth(dur, vol, pitch, delay = 0) {
+  const c = SFX.ctx;
+  const t = c.currentTime + delay;
+  const o = c.createOscillator();
+  const v = c.createOscillator();
+  const vg = c.createGain();
+  const f = c.createBiquadFilter();
+  const f2 = c.createBiquadFilter();
+  const g = c.createGain();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(pitch * 0.9, t);
+  o.frequency.linearRampToValueAtTime(pitch * 1.15, t + dur * 0.35);
+  o.frequency.linearRampToValueAtTime(pitch * 0.8, t + dur);
+  v.frequency.value = 18;
+  vg.gain.value = pitch * 0.03;
+  v.connect(vg);
+  vg.connect(o.frequency);
+  f.type = "lowpass";
+  f.Q.value = 6;
+  f.frequency.setValueAtTime(280, t);
+  f.frequency.exponentialRampToValueAtTime(1500, t + dur * 0.3);
+  f.frequency.setValueAtTime(1500, t + dur * 0.55);
+  f.frequency.exponentialRampToValueAtTime(260, t + dur * 0.85);
+  f2.type = "peaking";
+  f2.frequency.value = 900;
+  f2.gain.value = 8;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
+  g.gain.setValueAtTime(vol, t + dur * 0.7);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(f);
+  f.connect(f2);
+  f2.connect(g);
+  g.connect(SFX.master);
+  o.start(t);
+  v.start(t);
+  o.stop(t + dur + 0.02);
+  v.stop(t + dur + 0.02);
+}
+
 const SFX_LIB = {
   ui: () => tone("square", 660, 880, 0.06, 0.08),
   buy: () => {
@@ -84,15 +124,11 @@ const SFX_LIB = {
     noise(0.12, 0.25, 700);
   },
   hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
-  nyam: () => {
-    tone("sine", 240, 380, 0.05, 0.1);
-    tone("triangle", 400, 230, 0.12, 0.13, 0.05);
-    tone("sine", 800, 460, 0.12, 0.04, 0.05);
-  },
+  nyam: () => mouth(0.26, 0.09, 300 + Math.random() * 60),
   creak: () => {
-    tone("sawtooth", 260, 420, 0.12, 0.07);
-    tone("sawtooth", 420, 230, 0.16, 0.07, 0.11);
-    tone("square", 1300, 1100, 0.05, 0.02, 0.05);
+    tone("sawtooth", 260, 420, 0.12, 0.17);
+    tone("sawtooth", 420, 230, 0.16, 0.17, 0.11);
+    tone("square", 1300, 1100, 0.05, 0.05, 0.05);
   },
   clunk: () => {
     tone("square", 110, 55, 0.08, 0.18);
@@ -101,9 +137,9 @@ const SFX_LIB = {
     noise(0.09, 0.2, 450, 1, 0.12);
   },
   squeal: () => {
-    tone("sine", 1700, 2500, 0.22, 0.06);
-    tone("triangle", 1750, 2400, 0.22, 0.04, 0.01);
-    noise(0.2, 0.05, 3200, 6, 0, "bandpass");
+    tone("sine", 1700, 2500, 0.22, 0.13);
+    tone("triangle", 1750, 2400, 0.22, 0.08, 0.01);
+    noise(0.2, 0.1, 3200, 6, 0, "bandpass");
   },
   latch: () => {
     noise(0.03, 0.22, 3200, 3, 0, "bandpass");
