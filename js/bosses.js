@@ -256,9 +256,12 @@ BOSS_DEFS["steel-factory"] = {
       }
       return makeAct(1.8, ev);
     },
-    sweep: () => makeAct(1.6, [[0, (b, p) => {
-      addHazard({ shape: "cone", x: b.x, y: b.y, angle: aim(b, p), spread: Math.PI * 0.75, len: 270, warn: 0.9, active: 0.25, damage: 35, color: "#ffb347" });
-    }]]),
+    wave: () => {
+      const k = CONFIG.steelWave;
+      return makeAct(k.warn + k.active + 0.2, [[0, (b, p) => {
+        addHazard({ shape: "ring", x: b.x, y: b.y, radius: b.r, thick: k.thickness, gap: aim(b, p) + Math.PI / 2, gapWidth: k.gapWidth, warn: k.warn, active: k.active, damage: k.damage, color: "#ffb347", move: (h, dt) => { if (h.t >= h.warn) h.radius += k.speed * Math.min(dt, h.t - h.warn); } });
+      }]]);
+    },
     exhaust: () => makeAct(1.9, [[0, b => {
       addHazard({
         shape: "circle", x: b.x, y: b.y, r: 200, warn: 1.2, active: 0.35, damage: 30, color: "#cfd6e0",
