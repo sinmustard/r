@@ -1156,7 +1156,7 @@ function updateBoss(dt) {
     b.idle = 1.2;
     b.windup = 0;
     const trKey = b.phase === 1 ? "trans-" : b.phase === 2 ? "trans3-" : "";
-    if (trKey && SPRITES[trKey + b.kind]) {
+    if (trKey && SPRITES[trKey + b.kind] && !stationSprite(b)) {
       startBossTransition(b, trKey);
       return;
     }

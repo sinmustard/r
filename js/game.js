@@ -1613,16 +1613,23 @@ function trackBossMove(e, dt) {
   else e.dir = Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? 1 : 2) : ay < 0 ? 3 : 0;
 }
 
+function stationSprite(e) {
+  return e.type === "boss" ? SPRITES["station-" + e.kind] : null;
+}
+
 function drawBossSprite(e) {
   const img = SPRITES[e.sprite];
-  const fr = bossFrame(e);
-  const size = e.r * CONFIG.bossDrawScale;
+  const station = stationSprite(e);
+  const fr = station ? null : bossFrame(e);
+  const size = station ? CONFIG.autoBelt.bossW * station.naturalHeight / station.naturalWidth : e.r * CONFIG.bossDrawScale;
   ctx.save();
   ctx.translate(e.x, e.y);
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(0, size * 0.38, size * 0.42, size * 0.12, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (!station) {
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.38, size * 0.42, size * 0.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const shake = e.windup > 0 ? rand(-2, 2) : 0;
   if (e.phase > 0) {
     ctx.shadowColor = "rgba(255,60,40,0.9)";
@@ -1633,7 +1640,10 @@ function drawBossSprite(e) {
   if (e.flash > 0) fx = "brightness(2.2)";
   else if (e.vulnerable > 0 && Math.floor(performance.now() / 120) % 2 === 0) fx = "brightness(1.6) saturate(0.6)";
   else if (e.windup > 0 && Math.floor(performance.now() / 80) % 2 === 0) fx = "sepia(1) saturate(5) hue-rotate(-25deg)";
-  if (fr) {
+  if (station) {
+    const w = CONFIG.autoBelt.bossW;
+    ctx.drawImage(filtered(station, fx), -w / 2 + shake, -size / 2, w, size);
+  } else if (fr) {
     const fw = fr.img.naturalWidth / fr.cols;
     const fh = fr.img.naturalHeight / fr.rows;
     ctx.drawImage(filtered(fr.img, fx), (fr.i % fr.cols) * fw, Math.floor(fr.i / fr.cols) * fh, fw, fh, -size / 2 + shake, -size / 2, size, size);
@@ -2624,7 +2634,8 @@ Promise.all([
   loadSprite("mini-press-1", "assets/enemies/game/mini-press-jump-phase2.png"),
   loadSprite("legLeft", "assets/mech-leg-left.png"),
   loadSprite("legRight", "assets/mech-leg-right.png"),
-  ...CONFIG.bosses.map(b => loadSprite("boss-" + b.sprite, "assets/bosses/game/" + b.sprite + ".png"))
+  ...CONFIG.bosses.map(b => loadSprite("boss-" + b.sprite, "assets/bosses/game/" + b.sprite + ".png")),
+  ...CONFIG.bosses.filter(b => b.station).map(b => loadSprite("station-" + b.sprite, "assets/bosses/game/" + b.station + ".png").catch(() => {}))
 ]).then(() => window.GAME_SCRIPTS_READY).then(() => {
   for (const b of CONFIG.bosses) {
     const sets = [["move-", "move/"], ["move2-", "move2/"], ["trans-", "transition/"]];
