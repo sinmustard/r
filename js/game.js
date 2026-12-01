@@ -743,7 +743,7 @@ function cleanerCount() {
 }
 
 function isBossLike(e) {
-  return e.type === "boss" || e.type === "clone" || e.miniboss === true;
+  return e.type === "boss" || e.type === "clone" || e.type === "part" || e.miniboss === true;
 }
 
 function hitTarget(t, dmg) {
@@ -775,6 +775,7 @@ function hitTarget(t, dmg) {
 
 function damageEnemy(e, amount, source = "") {
   if (e.transition) return;
+  if (e.cleanerOnly && source !== "cleaner") return;
   amount *= enemyDamageMul(e);
   if (e.miniboss && source === "cleaner") amount *= CONFIG.miniboss.cleanerDamageMul;
   if (e.miniboss && e.phase > 0 && source === "scrapThrow") amount *= CONFIG.miniboss.phase2ScrapDamageMul;
@@ -889,7 +890,8 @@ function updateSludge(dt) {
   }
   for (const e of g.enemies) {
     if (distToSegment(e.x, e.y, sx, sy, ex, ey) <= width / 2 + e.r) {
-      damageEnemy(e, s.dps * mm("sludge", "damage") * ocMul() * dt);
+      damageEnemy(e, s.dps * mm("sludge", "damage") * ocMul() * dt, "sludge");
+      if (e.type === "boss") bossSprayed(e);
       if (!e.held && !isBossLike(e)) {
         e.x += cos * s.push * mm("sludge", "knockback") * dt;
         e.y += sin * s.push * mm("sludge", "knockback") * dt;
@@ -942,6 +944,10 @@ function updateCleaners(dt) {
         }
         return;
       }
+    } else if (cleanerEscape(r)) {
+      const esc = cleanerEscape(r);
+      tx = esc.x;
+      ty = esc.y;
     } else {
       const enemy = nearest(g.enemies.filter(e => !e.held && !e.thrown), r, sight);
       const nearScrap = r.carry < r.carryMax ? nearest(g.scraps, r, c.grabRange) : null;
@@ -1044,7 +1050,7 @@ function updateEnemies(dt) {
       hitTarget(target, e.damage);
     }
   }
-  const free = g.enemies.filter(e => !e.held && !e.thrown && !e.pressMini);
+  const free = g.enemies.filter(e => !e.held && !e.thrown && !e.pressMini && !e.anchored);
   separate(free, 0.5);
   for (const e of free) {
     pushOut(e, p);
@@ -1111,6 +1117,11 @@ function cleanup() {
   }
   if (g.held && g.held.dead) g.held = null;
   if (g.boss && g.boss.dead) {
+    for (const e of g.enemies) {
+      if (!e.anchored) continue;
+      e.dead = true;
+      e.noReward = true;
+    }
     g.boss = null;
     g.hazards = [];
     g.bossShots = [];
@@ -1306,6 +1317,10 @@ function drawBossSprite(e) {
 }
 
 function drawEnemy(e) {
+  if (e.type === "part") {
+    drawBossPart(e);
+    return;
+  }
   if (e.pressMini) {
     drawPressMini(e);
     return;

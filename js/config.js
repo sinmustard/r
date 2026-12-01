@@ -1,5 +1,5 @@
 // [답변 요청] Codex · 팀원: 작업 전에 열린 [질문] 이슈 #7 #8 #9를 먼저 읽고 댓글로 답해 주세요. https://github.com/sinmustard/r/issues (신율 요청, 답이 달리면 이 줄은 지웁니다)
-const VERSION = "0.20.31";
+const VERSION = "0.21";
 
 const CONFIG = {
   width: 1280,
@@ -49,6 +49,7 @@ const CONFIG = {
     relay: { name: "명령 중계봇", radius: 15, speed: 70, hp: 70, damage: 6, scrap: 3, color: "#7fd3ff", small: true, look: true, legs: 4, sheet: "relay-bot", drawScale: 4.4 },
     glitch: { name: "오류 복제봇", radius: 14, speed: 115, hp: 55, damage: 10, scrap: 2, color: "#3ff0ff", small: true, look: true, legs: 4, sheet: "glitch-bot", drawScale: 4.6 },
     cursor: { name: "삭제 커서", radius: 14, speed: 60, hp: 60, damage: 0, scrap: 2, color: "#ff5fd2", small: true, look: true, sheet: "delete-cursor", drawScale: 4.4, upright: true },
+    part: { name: "파괴 가능 부위", radius: 18, speed: 0, hp: 1, damage: 0, scrap: 3, color: "#ff7a1a" },
     boss: { name: "구역 관리 기체", radius: 40, speed: 55, hp: 1400, damage: 35, scrap: 25, color: "#c0392b" },
     clone: { name: "복제 프로그램", radius: 30, speed: 0, hp: 120, damage: 30, scrap: 0, color: "#ff3b6b" }
   },
@@ -82,6 +83,22 @@ const CONFIG = {
   ],
   miniboss: { cleanerDamageMul: 0.4, phase2ScrapDamageMul: 0.5 },
   miniPress: { size: 190, jumpHeight: 95, jumpRange: 250, landingRadius: 62, landingDamage: 30, waveDamage: 20, waveSpeed: 170, waveLife: 1.3, ingotHotTime: 3, frameTimes: [0.08, 0.1, 0.1, 0.08, 0.16, 0.1, 0.08, 0.92] },
+  bossGimmick: {
+    stackKeys: ["molten", "chem", "spark", "leak"],
+    furnaceHp: 0.15,
+    furnaceDpsMul: 0.2,
+    furnaceTrail: 0.3,
+    blockMul: 2,
+    blockStagger: 1.4,
+    powerboxHp: 160,
+    chemDiluteTime: 4,
+    chemDiluteMul: 0.6,
+    chemDiluteDps: 15,
+    reactWarn: 0.8,
+    armorOpen: 2.5,
+    cloneBreak: 0.03,
+    floodReach: 520
+  },
   steelWave: { warn: 1.4, maxRadius: 320, speed: 170, thickness: 18, gapWidth: Math.PI / 3, gapOffset: Math.PI / 3, damage: 35 },
   bossDrawScale: 3.3,
   bossAnim: { step: 0.18, minSpeed: 15, moveTime: 0.6, frameTime: 0.15, holdTime: 0.3, zoom: 1.35 },

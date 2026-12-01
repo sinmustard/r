@@ -46,6 +46,7 @@ function compressScrap() {
 function cubeImpact(c) {
   const g = game;
   sfx("impact");
+  blockIntoFurnace(c);
   const k = CONFIG.cube;
   c.thrown = null;
   c.dead = true;
