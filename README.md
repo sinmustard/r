@@ -67,6 +67,7 @@
 | `css/sewer.css` | 정비 화면 하수관 스크롤 막대 |
 | `js/config.js` | 버전(`VERSION`)과 모든 수치(`CONFIG`) |
 | `js/sound.js` | 효과음 (Web Audio로 합성, 소리 파일 없음) |
+| `js/gag.js` | 병맛 연출 (보증기간 만료 · 업무 메일 · 사망 사유 · 절전 모드 등) |
 | `js/game.js` | 게임 루프 · 입력 · 본체 · 그리기 · 시작 화면 |
 | `js/skills.js` | 스킬(큐브 · 지뢰 · 가속 · 오버클럭)과 전용 모듈 효과 |
 | `js/modules.js` | 모듈 종류와 카트리지별 모듈 목록 |

@@ -79,8 +79,9 @@ function bossInfo(zone = game.zone) {
   return list[Math.min(zone, list.length) - 1];
 }
 
-function showBanner(text) {
+function showBanner(text, sub) {
   game.bannerText = text;
+  game.bannerSub = sub || null;
   game.banner = 2;
 }
 
@@ -226,6 +227,7 @@ function startBattle(t) {
     }
     g.minibossReward = 12;
     showBanner("미니보스 · " + (enemy.pressMini ? "대형 프레스봇" : CONFIG.enemies[enemy.type].name));
+    if (enemy.pressMini) bossMail("press", "대형 프레스봇");
   } else {
     g.toSpawn = bc.baseCount + g.level * bc.countPerLevel;
     g.spawnTimer = 1;
@@ -275,7 +277,8 @@ function updateBattle(dt) {
   }
   if (g.enemies.length === 0 && g.clearTimer < 0) {
     g.clearTimer = bc.collectTime;
-    showBanner(g.node === "boss" ? "구역 " + g.zone + " 돌파!" : "전투 완료!");
+    if (g.node === "boss") showBanner("구역 " + g.zone + " 돌파!", "※ 수리비는 청구됩니다");
+    else showBanner("전투 완료!");
   }
   if (g.clearTimer >= 0) {
     g.clearTimer -= dt;

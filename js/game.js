@@ -1149,6 +1149,7 @@ function hitTarget(t, dmg) {
   t.hp -= dmg;
   t.flash = 0.12;
   if (t === g.player) {
+    if (dmg > 0) gagHit(t);
     sfx("hurt");
     g.shake = Math.min(8, g.shake + 4);
     burst(t.x, t.y, "#ffb347", 6, 140);
@@ -1212,6 +1213,7 @@ function update(dt) {
   syncBossParts();
   updateScraps(dt);
   updateEffects(dt);
+  updateGag(dt);
   cleanup();
   if (g.tutorial) updateTutorial(dt);
   if (g.player.hp <= 0) {
@@ -1277,10 +1279,11 @@ function updatePlayer(dt) {
   p.flash = Math.max(0, p.flash - dt);
   p.smoke -= dt;
   if (p.smoke <= 0) {
-    p.smoke = 0.18;
-    const life = rand(0.8, 1.2);
+    const weak = p.hp / p.maxHp < 0.3;
+    p.smoke = weak ? 0.07 : 0.18;
+    const life = rand(0.8, 1.2) * (weak ? 1.4 : 1);
     const cp = mechPoint(p, MECH.chimney[0], MECH.chimney[1]);
-    game.particles.push({ x: cp.x, y: cp.y, vx: rand(-10, 10), vy: rand(-40, -25), life, max: life, color: "#6b707a", size: rand(4, 7) });
+    game.particles.push({ x: cp.x, y: cp.y, vx: rand(-10, 10), vy: rand(-40, -25), life, max: life, color: weak ? "#26272b" : "#6b707a", size: rand(4, 7) * (weak ? 1.5 : 1) });
   }
 }
 
@@ -1438,6 +1441,10 @@ function updateCleaners(dt) {
         if (!s.dead && dist(r, s) < r.r + s.r + 4) {
           s.dead = true;
           r.carry++;
+          if (Math.random() < 0.04) {
+            sfx("nyam");
+            addText(r.x, r.y - 18, "냠", "#cfd6e0");
+          }
           if (r.carry >= r.carryMax) break;
         }
       }
@@ -1963,10 +1970,12 @@ function drawPlayer(p = game.player, scale = 1) {
   const local = Math.PI / 2;
   const lift = stiff ? 1 + (p.stompLift || 0) * 0.012 - (p.squash || 0) * 0.45 : 1;
   const jam = p.jam > 0 ? 1 : 0;
+  const slump = p === game.player && state !== "title" && game.recoil > 0 ? 0.9 : 1;
+  const nod = p.dozing ? Math.sin(performance.now() / 500) * 0.08 : 0;
   ctx.save();
-  ctx.translate(p.x + rand(-2.5, 2.5) * jam, p.y + rand(-2.5, 2.5) * jam);
-  ctx.rotate(p.aim - Math.PI / 2 + rand(-0.06, 0.06) * jam);
-  ctx.scale(scale * lift, scale * lift);
+  ctx.translate(p.x + rand(-2.5, 2.5) * jam, p.y + rand(-2.5, 2.5) * jam + (slump < 1 ? 4 : 0));
+  ctx.rotate(p.aim - Math.PI / 2 + rand(-0.06, 0.06) * jam + nod);
+  ctx.scale(scale * lift * slump, scale * lift * slump);
   const hot = p === game.player && state !== "title" ? game.overclock > 0 : false;
   const cold = p === game.player && state !== "title" ? game.recoil > 0 : false;
   if (hot) {
@@ -2023,7 +2032,7 @@ function stompLand(p) {
     const life = rand(0.25, 0.45);
     game.particles.push({ x: p.x + Math.cos(a) * p.r * 0.7, y: p.y + Math.sin(a) * p.r * 0.7, vx: Math.cos(a) * rand(40, 90), vy: Math.sin(a) * rand(40, 90), life, max: life, color: "#8a8172", size: rand(3, 6) });
   }
-  if (p === game.player && Math.random() < CONFIG.player.stomp.quip) jamPlayer(p);
+  if (p === game.player && Math.random() < CONFIG.player.stomp.quip * (p.hp / p.maxHp < 0.3 ? 3 : 1)) jamPlayer(p);
 }
 
 function jamPlayer(p) {
@@ -2226,7 +2235,7 @@ function drawHud() {
   ctx.fillText(where + " · 남은 적 " + (g.toSpawn + g.enemies.length), W - 20, 46);
   ctx.fillText("처치 " + g.kills, W - 20, 68);
   ctx.fillStyle = g.scrapPulse > 0 ? "#ffe27a" : "#cfd6e0";
-  ctx.fillText("고철 " + g.scrap, W - 20, 90);
+  ctx.fillText(scrapWord() + " " + g.scrap, W - 20, 90);
 
   const carrying = g.cleaners.reduce((n, r) => n + r.carry, 0);
   const y = H - 74;
@@ -2253,6 +2262,7 @@ function drawHud() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   drawBossBar();
+  drawMail();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   if (g.banner > 0) {
@@ -2260,6 +2270,11 @@ function drawHud() {
     ctx.font = `900 44px ${FONT}`;
     ctx.fillStyle = "#ffffff";
     ctx.fillText(g.bannerText, W / 2, 150);
+    if (g.bannerSub) {
+      ctx.font = `bold 18px ${FONT}`;
+      ctx.fillStyle = "#cfd6e0";
+      ctx.fillText(g.bannerSub, W / 2, 192);
+    }
     ctx.globalAlpha = 1;
   }
   if (state === "play" && g.clearTimer >= 0) {
@@ -2652,7 +2667,7 @@ function drawTitle() {
     ctx.fillStyle = "#ff9a9a";
     ctx.font = `bold 18px ${FONT}`;
     ctx.textBaseline = "middle";
-    ctx.fillText("누적 클리어 기록(" + clearCount() + "회)을 지울까요? 되돌릴 수 없어요.", 124, 372);
+    ctx.fillText("그동안의 노력(출근 " + clearCount() + "일)을 다 지운다고요? 진심? 되돌릴 수 없어요.", 124, 372);
   }
   titleButtonsFor(titleView).forEach((b, i) => (b.slider ? drawVolumeButton : drawTitleButton)(titleButtonRect(i), b.slider ? b : b.label, i === titleIndex));
 
@@ -2668,10 +2683,10 @@ function drawTitle() {
   const open = clears >= CONFIG.unlockZone5;
   ctx.fillStyle = "#e8b931";
   ctx.font = `bold 15px ${FONT}`;
-  ctx.fillText("누적 클리어 " + clears + "회", W - 24, H - 88);
+  ctx.fillText("누적 출근 일수 " + clears + "일", W - 24, H - 88);
   ctx.fillStyle = open ? "#7fd37f" : "#9aa3ad";
   ctx.font = `14px ${FONT}`;
-  ctx.fillText(open ? "5구역 · 중앙 AI 열림" : "5구역 잠김 · " + clears + " / " + CONFIG.unlockZone5 + "회 클리어 후 열림", W - 24, H - 64);
+  ctx.fillText(open ? "5구역 · 중앙 AI 열림" : "5구역 잠김 · 출근 " + clears + " / " + CONFIG.unlockZone5 + "일 후 열림", W - 24, H - 64);
 }
 
 function drawKeysView() {
@@ -2709,7 +2724,16 @@ function drawGameOver() {
   ctx.fillText(g.won ? "모든 구역 돌파  ·  처치 " + g.kills + "  ·  고철 " + g.scrap : "구역 " + g.zone + " · " + Math.max(1, g.step) + "번째 칸  ·  처치 " + g.kills + "  ·  고철 " + g.scrap, W / 2, 330);
   ctx.fillStyle = "#e8b931";
   ctx.font = `bold 18px ${FONT}`;
-  ctx.fillText("누적 클리어 " + clearCount() + "회", W / 2, 370);
+  ctx.fillText("누적 출근 일수 " + clearCount() + "일", W / 2, 370);
+  ctx.font = `bold 18px ${FONT}`;
+  if (!g.won) {
+    ctx.fillStyle = "#ff9a9a";
+    ctx.fillText("사유: " + (g.cause || "원인 불명 · 서류 분실"), W / 2, 300);
+  } else {
+    ctx.font = `13px ${FONT}`;
+    ctx.fillStyle = "#9aa3ad";
+    ctx.fillText("※ 수리비는 청구됩니다", W / 2, 560);
+  }
   if (canRestart()) {
     const buttons = resultButtonRects();
     drawTitleButton(buttons[0], "다시 시작", inRect(buttons[0], mouse.x, mouse.y));
@@ -2759,6 +2783,7 @@ function draw() {
   drawPuddles();
   drawMines();
   drawScraps();
+  drawJunk();
   drawCubes();
   drawCleaners();
   drawBossTelegraph();

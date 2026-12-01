@@ -466,7 +466,7 @@ function spawnBeltBox(b) {
       if (h.laneCarWarn) h.dead = true;
     }
     for (const r of game.cleaners) if (!r.dead && r.workTarget === e) { r.workTarget = null; r.taskCompleted = (r.taskCompleted || 0)+1; }
-    showBanner("배전함 파괴 · 컨베이어 " + CONFIG.autoBelt.stopTime + "초 정지");
+    showBanner("배전함 파괴 · 컨베이어 " + CONFIG.autoBelt.stopTime + "초 정지", "전기세 절약에 협조해 주셔서 감사합니다");
     sfx("explode");
   };
   if (!b.boxSeen) showBanner("배전함이 컨베이어를 타고 지나갑니다 · 청소 로봇으로 부수세요");
@@ -850,6 +850,7 @@ BOSS_DEFS.executioner = {
             b.vulnerable = Math.max(b.vulnerable || 0, CONFIG.bossGimmick.armorOpen);
             b.armorOpen = CONFIG.bossGimmick.armorOpen;
             showBanner("벽 충돌 · 장갑 개방! 반격하세요");
+            addText(b.x, b.y - b.r - 30, "산재 신청 중…", "#ffd24d");
             sfx("impact");
           }
           staggerBoss(b, CONFIG.bossGimmick.armorOpen);
@@ -1066,7 +1067,7 @@ function advanceBossActions(b, def, dt) {
 
 function phaseShift(b, def) {
   sfx("alarm");
-  showBanner(b.name + " · " + (b.phase + 1) + "페이즈");
+  showBanner(b.name + " · " + (b.phase + 1) + "페이즈 · " + (b.phase === 1 ? "야근 모드" : "주말 특근 모드"));
   burst(b.x, b.y, "#ff4b4b", 30, 260);
   game.shake = Math.min(12, game.shake + 8);
   if (def.onPhase) def.onPhase(b);
@@ -1175,6 +1176,7 @@ function updateBoss(dt) {
   }
   if (!b.started) {
     b.started = true;
+    bossMail(b.kind, b.name);
     if (def.onStart) def.onStart(b);
   }
   const ratio = b.hp / b.maxHp;

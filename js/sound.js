@@ -84,6 +84,11 @@ const SFX_LIB = {
     noise(0.12, 0.25, 700);
   },
   hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
+  nyam: () => {
+    tone("sine", 240, 380, 0.05, 0.1);
+    tone("triangle", 400, 230, 0.12, 0.13, 0.05);
+    tone("sine", 800, 460, 0.12, 0.04, 0.05);
+  },
   creak: () => {
     tone("sawtooth", 260, 420, 0.12, 0.07);
     tone("sawtooth", 420, 230, 0.16, 0.07, 0.11);

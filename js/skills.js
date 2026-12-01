@@ -139,7 +139,7 @@ function startOverclock() {
   g.ocSteam = modOn("overclock", "special");
   g.overclockCooldown = k.cooldown * mm("overclock", "cooldown");
   burst(g.player.x, g.player.y, "#ff9a3c", 24, 240);
-  addText(g.player.x, g.player.y - 50, "오버클럭!", "#ff9a3c");
+  addText(g.player.x, g.player.y - 50, "오버클럭! (무리하는 중…)", "#ff9a3c");
   sfx("power");
   g.shake = Math.min(8, g.shake + 3);
 }
@@ -157,7 +157,8 @@ function updateSkills(dt) {
       g.overclock = 0;
       g.recoil = CONFIG.overclock.recoil;
       g.shield = 0;
-      addText(g.player.x, g.player.y - 50, "과열 반동", "#9aa3ad");
+      addText(g.player.x, g.player.y - 50, "털썩… (과열 반동)", "#9aa3ad");
+      sfx("clunk");
       if (g.ocSteam) emergencySteam();
     }
   } else {
