@@ -303,6 +303,7 @@ function drawBossBar() {
   ctx.font = `bold 13px ${FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
+  drawFactoryWork();
   ctx.fillText((b.name || CONFIG.enemies.boss.name) + " · 구역 " + game.zone + (b.kind === "steel-factory" && !b.furnaceBroken ? " · " + (b.invulnerable ? "용광로 과열" : "용광로 온도 " + Math.round(b.furnaceTemp || 0)) : "") + (b.stagger > 0 ? " · 경직" : ""), W / 2, 80);
 }
 
