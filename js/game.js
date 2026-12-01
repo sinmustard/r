@@ -273,7 +273,6 @@ function titleButtonsFor(view) {
     { label: "게임 시작", action: () => startGame() },
     { label: "게임 설명", action: () => startGuide(false, true) },
     { label: "튜토리얼", action: () => startGuide(false) },
-    { label: "조작법", action: () => setView("controls") },
     { label: "설정", action: () => setView("settings") },
     { label: "기록 초기화", action: () => setView("reset") }
   ];
@@ -283,7 +282,6 @@ function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen().catch(() => {});
 }
-const titleBack = { x: 120, y: 604, w: 220, h: 48 };
 const titleScene = {
   t: 0,
   scale: 2.4,
@@ -297,7 +295,7 @@ const titleScene = {
 };
 
 function titleButtonRect(i) {
-  return { x: 120, y: 380 + i * 48, w: 300, h: 40 };
+  return { x: 120, y: 392 + i * 52, w: 300, h: 42 };
 }
 
 function inRect(r, x, y) {
@@ -305,7 +303,6 @@ function inRect(r, x, y) {
 }
 
 function titleHover() {
-  if (titleView === "controls") return inRect(titleBack, mouse.x, mouse.y);
   const titleButtons = titleButtonsFor(titleView);
   for (let i = 0; i < titleButtons.length; i++) {
     if (inRect(titleButtonRect(i), mouse.x, mouse.y)) {
@@ -317,10 +314,6 @@ function titleHover() {
 }
 
 function titleClick() {
-  if (titleView === "controls") {
-    if (inRect(titleBack, mouse.x, mouse.y)) setView("menu");
-    return;
-  }
   const titleButtons = titleButtonsFor(titleView);
   for (let i = 0; i < titleButtons.length; i++) {
     if (inRect(titleButtonRect(i), mouse.x, mouse.y)) {
@@ -331,10 +324,6 @@ function titleClick() {
 }
 
 function titleKey(code) {
-  if (titleView === "controls") {
-    if (["Escape", "Space", "Enter", "Backspace"].includes(code)) setView("menu");
-    return;
-  }
   if (titleView !== "menu" && (code === "Escape" || code === "Backspace")) {
     setView("menu");
     return;
@@ -1813,38 +1802,19 @@ function drawTitle() {
   ctx.fillText("중앙 AI가 인간을 말살하려 한다.", 124, 318);
   ctx.fillText("쓰레기 처리공장이 거대 로봇으로 변신해 맞선다.", 124, 346);
 
-  if (titleView !== "controls") {
-    if (titleView === "reset") {
-      ctx.fillStyle = "#ff9a9a";
-      ctx.font = `bold 18px ${FONT}`;
-      ctx.textBaseline = "middle";
-      ctx.fillText("누적 클리어 기록(" + clearCount() + "회)을 지울까요? 되돌릴 수 없어요.", 124, 372);
-    }
-    titleButtonsFor(titleView).forEach((b, i) => drawTitleButton(titleButtonRect(i), b.label, i === titleIndex));
-  } else {
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `bold 22px ${FONT}`;
+  if (titleView === "reset") {
+    ctx.fillStyle = "#ff9a9a";
+    ctx.font = `bold 18px ${FONT}`;
     ctx.textBaseline = "middle";
-    ctx.fillText("조작법", 124, 404);
-    CONTROLS.forEach(([key, desc], i) => {
-      const col = i < 6 ? 0 : 1;
-      const y = 440 + (i % 6) * 26;
-      const x = col === 0 ? 124 : 430;
-      ctx.font = `bold 15px ${FONT}`;
-      ctx.fillStyle = "#e8b931";
-      ctx.fillText(key, x, y);
-      ctx.font = `15px ${FONT}`;
-      ctx.fillStyle = "#d7dce3";
-      ctx.fillText(desc, x + 70, y);
-    });
-    drawTitleButton(titleBack, "돌아가기", true);
+    ctx.fillText("누적 클리어 기록(" + clearCount() + "회)을 지울까요? 되돌릴 수 없어요.", 124, 372);
   }
+  titleButtonsFor(titleView).forEach((b, i) => drawTitleButton(titleButtonRect(i), b.label, i === titleIndex));
 
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = `13px ${FONT}`;
   ctx.fillStyle = "#6b717c";
-  const hint = titleView === "controls" ? "Esc 또는 스페이스로 돌아가기" : titleView === "menu" ? "W/S 또는 마우스로 고르고, 스페이스나 클릭으로 결정" : "W/S로 고르고 스페이스로 결정 · Esc로 돌아가기";
+  const hint = titleView === "menu" ? "W/S 또는 마우스로 고르고, 스페이스나 클릭으로 결정" : "W/S로 고르고 스페이스로 결정 · Esc로 돌아가기";
   ctx.fillText(hint, 124, H - 40);
   ctx.textAlign = "right";
   ctx.fillText("v" + VERSION, W - 24, H - 40);
