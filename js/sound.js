@@ -24,6 +24,7 @@ function sfxInit() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   SFX.ctx = new AC();
+  if (window.speechSynthesis) speechSynthesis.getVoices();
   SFX.master = SFX.ctx.createGain();
   sfxVolume();
   SFX.master.connect(SFX.ctx.destination);
@@ -68,44 +69,67 @@ function noise(dur, vol, freq, q = 1, delay = 0, kind = "lowpass") {
   s.stop(t + dur + 0.02);
 }
 
-function mouth(dur, vol, pitch, delay = 0) {
+function formantVoice(steps, vol, pitch) {
   const c = SFX.ctx;
-  const t = c.currentTime + delay;
+  const t = c.currentTime;
+  const dur = steps[steps.length - 1][0];
   const o = c.createOscillator();
-  const v = c.createOscillator();
-  const vg = c.createGain();
-  const f = c.createBiquadFilter();
-  const f2 = c.createBiquadFilter();
-  const g = c.createGain();
   o.type = "sawtooth";
-  o.frequency.setValueAtTime(pitch * 0.9, t);
-  o.frequency.linearRampToValueAtTime(pitch * 1.15, t + dur * 0.35);
-  o.frequency.linearRampToValueAtTime(pitch * 0.8, t + dur);
-  v.frequency.value = 18;
-  vg.gain.value = pitch * 0.03;
-  v.connect(vg);
-  vg.connect(o.frequency);
-  f.type = "lowpass";
-  f.Q.value = 6;
-  f.frequency.setValueAtTime(280, t);
-  f.frequency.exponentialRampToValueAtTime(1500, t + dur * 0.3);
-  f.frequency.setValueAtTime(1500, t + dur * 0.55);
-  f.frequency.exponentialRampToValueAtTime(260, t + dur * 0.85);
-  f2.type = "peaking";
-  f2.frequency.value = 900;
-  f2.gain.value = 8;
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
-  g.gain.setValueAtTime(vol, t + dur * 0.7);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(f);
-  f.connect(f2);
-  f2.connect(g);
-  g.connect(SFX.master);
+  o.frequency.setValueAtTime(pitch * 1.08, t);
+  o.frequency.linearRampToValueAtTime(pitch * 1.12, t + dur * 0.4);
+  o.frequency.linearRampToValueAtTime(pitch * 0.86, t + dur);
+  const out = c.createGain();
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.linearRampToValueAtTime(vol * steps[0][4], t + 0.02);
+  for (const [at, , , , amp] of steps.slice(1)) out.gain.linearRampToValueAtTime(vol * amp, t + at);
+  out.gain.linearRampToValueAtTime(0.0001, t + dur + 0.04);
+  const lip = c.createBiquadFilter();
+  lip.type = "lowpass";
+  lip.Q.value = 0.7;
+  lip.frequency.setValueAtTime(steps[0][5], t);
+  for (const [at, , , , , cut] of steps.slice(1)) lip.frequency.linearRampToValueAtTime(cut, t + at);
+  const bands = [[1, 9, 1], [2, 12, 0.55], [3, 14, 0.25]].map(([k, q, g]) => {
+    const f = c.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = q;
+    f.frequency.setValueAtTime(steps[0][k], t);
+    for (const st of steps.slice(1)) f.frequency.linearRampToValueAtTime(st[k], t + st[0]);
+    const gg = c.createGain();
+    gg.gain.value = g * 3;
+    o.connect(f);
+    f.connect(gg);
+    gg.connect(lip);
+    return f;
+  });
+  lip.connect(out);
+  out.connect(SFX.master);
   o.start(t);
-  v.start(t);
-  o.stop(t + dur + 0.02);
-  v.stop(t + dur + 0.02);
+  o.stop(t + dur + 0.06);
+  return bands;
+}
+
+function nyamVoice() {
+  const vol = typeof settings === "undefined" ? 1 : settings.volume / 100;
+  const synth = window.speechSynthesis;
+  const voice = synth && synth.getVoices().find(v => /^ko/i.test(v.lang));
+  if (voice) {
+    const u = new SpeechSynthesisUtterance("냠");
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.pitch = 1.8;
+    u.rate = 1.3;
+    u.volume = Math.min(1, vol * 0.6);
+    synth.speak(u);
+    return;
+  }
+  formantVoice([
+    [0.0, 260, 1700, 2600, 0.3, 700],
+    [0.06, 280, 2100, 2900, 0.45, 900],
+    [0.12, 780, 1250, 2600, 1, 3500],
+    [0.22, 760, 1200, 2550, 1, 3500],
+    [0.28, 300, 1000, 2400, 0.4, 600],
+    [0.36, 250, 900, 2300, 0.2, 450]
+  ], 0.2, 290 + Math.random() * 50);
 }
 
 const SFX_LIB = {
@@ -124,7 +148,7 @@ const SFX_LIB = {
     noise(0.12, 0.25, 700);
   },
   hit: () => noise(0.05, 0.08, 1800, 1, 0, "bandpass"),
-  nyam: () => mouth(0.26, 0.09, 300 + Math.random() * 60),
+  nyam: nyamVoice,
   creak: () => {
     tone("sawtooth", 260, 420, 0.12, 0.17);
     tone("sawtooth", 420, 230, 0.16, 0.17, 0.11);
